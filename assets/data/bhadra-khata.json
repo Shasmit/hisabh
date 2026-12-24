@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "exportedAt": "2026-08-29T00:00:00.000",
+  "friends": [
+    {
+      "id": "khata-bhadra-sarga",
+      "name": "Sarga",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-ankit",
+      "name": "Ankit",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-birat",
+      "name": "Birat",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-roshan",
+      "name": "Roshan",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-diwas",
+      "name": "Diwas",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-sandip",
+      "name": "Sandip",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-prabin",
+      "name": "Prabin",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-pragyan-dai",
+      "name": "Pragyan Dai",
+      "phone": ""
+    },
+    {
+      "id": "khata-bhadra-sandesh-dai",
+      "name": "Sandesh Dai",
+      "phone": ""
+    }
+  ],
+  "ledger": [
+    {
+      "id": "khata-bhadra-sarga-1",
+      "friendId": "khata-bhadra-sarga",
+      "kind": "lent",
+      "amount": 122.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-sarga-2",
+      "friendId": "khata-bhadra-sarga",
+      "kind": "lent",
+      "amount": 625.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-sarga-3",
+      "friendId": "khata-bhadra-sarga",
+      "kind": "lent",
+      "amount": 100.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-sarga-4",
+      "friendId": "khata-bhadra-sarga",
+      "kind": "lent",
+      "amount": 67.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-sarga-5",
+      "friendId": "khata-bhadra-sarga",
+      "kind": "lent",
+      "amount": 575.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-diwas-1",
+      "friendId": "khata-bhadra-diwas",
+      "kind": "lent",
+      "amount": 122.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-diwas-2",
+      "friendId": "khata-bhadra-diwas",
+      "kind": "lent",
+      "amount": 260.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-diwas-3",
+      "friendId": "khata-bhadra-diwas",
+      "kind": "lent",
+      "amount": 575.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-diwas-4",
+      "friendId": "khata-bhadra-diwas",
+      "kind": "lent",
+      "amount": 100.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-sandip-1",
+      "friendId": "khata-bhadra-sandip",
+      "kind": "lent",
+      "amount": 405.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-pragyan-dai-1",
+      "friendId": "khata-bhadra-pragyan-dai",
+      "kind": "lent",
+      "amount": 575.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-pragyan-dai-2",
+      "friendId": "khata-bhadra-pragyan-dai",
+      "kind": "lent",
+      "amount": 67.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-pragyan-dai-3",
+      "friendId": "khata-bhadra-pragyan-dai",
+      "kind": "lent",
+      "amount": 100.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    },
+    {
+      "id": "khata-bhadra-sandesh-dai-1",
+      "friendId": "khata-bhadra-sandesh-dai",
+      "kind": "lent",
+      "amount": 110.0,
+      "date": "2026-08-29T00:00:00.000",
+      "note": "Bhadra khata settlement",
+      "expenseId": null
+    }
+  ]
+}
