@@ -7,22 +7,22 @@ export 'trip.dart';
 /// ---------------------------------------------------------------------------
 
 enum ExpenseCategory {
-  food('Food & Drink', Icons.restaurant_rounded, Color(0xFFEF6C4D)),
-  groceries('Groceries', Icons.local_grocery_store_rounded, Color(0xFF3FA796)),
+  food('Food & Drink', Icons.restaurant_rounded, Color(0xFFDB855D)),
+  groceries('Groceries', Icons.local_grocery_store_rounded, Color(0xFF5DA88C)),
   transport(
     'Transport',
     Icons.directions_bus_filled_rounded,
-    Color(0xFF4C7DF0),
+    Color(0xFF7994C5),
   ),
-  bills('Bills & Utilities', Icons.receipt_long_rounded, Color(0xFF8B6FE8)),
-  rent('Rent', Icons.home_rounded, Color(0xFF6C7A89)),
-  shopping('Shopping', Icons.shopping_bag_rounded, Color(0xFFE0568A)),
-  health('Health', Icons.favorite_rounded, Color(0xFFE04F5F)),
-  entertainment('Entertainment', Icons.movie_rounded, Color(0xFFF2A03D)),
-  education('Education', Icons.school_rounded, Color(0xFF2E9BD6)),
-  travel('Travel', Icons.flight_takeoff_rounded, Color(0xFF16A0A0)),
-  gifts('Gifts & Donations', Icons.card_giftcard_rounded, Color(0xFFB07CC6)),
-  other('Other', Icons.category_rounded, Color(0xFF7F8C9B));
+  bills('Bills & Utilities', Icons.receipt_long_rounded, Color(0xFF9D88BD)),
+  rent('Rent', Icons.home_rounded, Color(0xFF286653)),
+  shopping('Shopping', Icons.shopping_bag_rounded, Color(0xFFBC7993)),
+  health('Health', Icons.favorite_rounded, Color(0xFFD2737F)),
+  entertainment('Entertainment', Icons.movie_rounded, Color(0xFFD7A142)),
+  education('Education', Icons.school_rounded, Color(0xFF72A7BC)),
+  travel('Travel', Icons.flight_takeoff_rounded, Color(0xFF3B9C9B)),
+  gifts('Gifts & Donations', Icons.card_giftcard_rounded, Color(0xFFA581B1)),
+  other('Other', Icons.category_rounded, Color(0xFF87958F));
 
   const ExpenseCategory(this.label, this.icon, this.color);
 

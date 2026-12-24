@@ -17,59 +17,44 @@ class SalaryPage extends StatelessWidget {
     final state = AppScope.of(context);
     final timings = state.salaryTimings;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Salary'),
-        actions: [SalaryVisibilityButton(state: state)],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'salary-fab',
+    return StatementPage(
+      title: 'Salary',
+      caption: 'Due on day ${state.settings.expectedPayDay} of the month.',
+      barActions: [SalaryVisibilityButton(state: state)],
+      action: PageAction(
+        label: timings.isEmpty ? 'Record a salary' : 'Record',
         onPressed: () => showSalaryEditor(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Record'),
-        elevation: 0,
       ),
-      body: timings.isEmpty
-          ? EmptyState(
-              icon: Icons.payments_rounded,
-              title: 'No salary recorded',
-              message:
-                  'Add what you were paid each month and Hisabh will tell you '
-                  'how late it was against your pay day.',
-              action: FilledButton.icon(
-                onPressed: () => showSalaryEditor(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Record a salary'),
-              ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      header: timings.isEmpty
+          ? null
+          : (context) => Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: _summary(context, timings),
+            ),
+      children: [
+        if (timings.isEmpty)
+          const EmptyState(
+            title: 'No salary recorded',
+            message:
+                'Add what you were paid each month and Hisabh will tell you '
+                'how late it was against your pay day.',
+          )
+        else
+          StatementSection(
+            title: 'By month',
+            divider: false,
+            child: Column(
               children: [
-                _summary(context, state, timings),
-                const SizedBox(height: 22),
-                const SectionHeader(title: 'By month'),
-                AppCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final t in timings) ...[
-                        if (t != timings.first)
-                          const Divider(height: 1, indent: 16),
-                        _row(context, state, t),
-                      ],
-                    ],
-                  ),
-                ),
+                const LedgerHeading(left: 'Month', right: 'Amount'),
+                for (final t in timings) _row(context, t),
               ],
             ),
+          ),
+      ],
     );
   }
 
-  Widget _summary(
-    BuildContext context,
-    AppState state,
-    List<SalaryTiming> timings,
-  ) {
+  Widget _summary(BuildContext context, List<SalaryTiming> timings) {
     final late = timings.where((t) => t.isLate).toList();
     // Averaged over every month, not just the late ones, so a run of on-time
     // pay actually pulls the number down.
@@ -77,73 +62,45 @@ class SalaryPage extends StatelessWidget {
         timings.fold<int>(0, (sum, t) => sum + t.daysLate) / timings.length;
     final worst = timings.reduce((a, b) => a.daysLate >= b.daysLate ? a : b);
 
-    return Row(
+    return FigureColumns(
       children: [
-        Expanded(
-          child: StatTile(
-            label: 'Late months',
-            value: '${late.length} of ${timings.length}',
-            caption: late.isEmpty ? 'Always on time' : 'Paid after due date',
-            color: late.isEmpty
-                ? context.semantic.positive
-                : context.semantic.warning,
-            icon: Icons.event_busy_rounded,
-          ),
+        StatTile(
+          label: 'Late months',
+          value: '${late.length} of ${timings.length}',
+          caption: late.isEmpty ? 'Always on time' : 'Paid after due date',
+          color: late.isEmpty
+              ? context.semantic.positive
+              : context.semantic.warning,
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: StatTile(
-            label: 'Average',
-            value: '${avgLate > 0 ? '+' : ''}${avgLate.toStringAsFixed(1)} d',
-            caption: worst.isLate
-                ? 'Worst ${worst.label.toLowerCase()}'
-                : 'Never late',
-            color: avgLate > 0
-                ? context.semantic.negative
-                : context.semantic.positive,
-            icon: Icons.timelapse_rounded,
-          ),
+        StatTile(
+          label: 'Average',
+          value: '${avgLate > 0 ? '+' : ''}${avgLate.toStringAsFixed(1)} days',
+          caption: worst.isLate
+              ? 'Worst ${worst.label.toLowerCase()}'
+              : 'Never late',
+          color: avgLate > 0
+              ? context.semantic.negative
+              : context.semantic.positive,
         ),
       ],
     );
   }
 
-  Widget _row(BuildContext context, AppState state, SalaryTiming t) {
+  Widget _row(BuildContext context, SalaryTiming t) {
     final semantic = context.semantic;
-    final color = t.isLate
-        ? semantic.negative
-        : t.isEarly
-        ? semantic.positive
-        : semantic.info;
-
-    return ListTile(
+    return LedgerRow(
       onTap: () => showSalaryEditor(context, month: t.entry.forMonth),
-      title: Text(context.monthLabel(t.entry.forMonth)),
-      subtitle: Text(
-        'Paid ${context.fullDate(t.entry.receivedOn)} · due '
-        '${context.fullDate(t.expectedOn)}',
-        style: context.text.bodySmall,
-      ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            context.salaryMoney(t.entry.amount),
-            style: context.text.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w700)
-                .numeric,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            t.label,
-            style: context.text.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
+      title: context.monthLabel(t.entry.forMonth),
+      meta:
+          'Paid ${context.date(t.entry.receivedOn)} · due '
+          '${context.date(t.expectedOn)}',
+      amount: context.salaryMoney(t.entry.amount),
+      amountNote: t.label,
+      amountNoteColor: t.isLate
+          ? semantic.negative
+          : t.isEarly
+          ? semantic.positive
+          : semantic.info,
     );
   }
 }

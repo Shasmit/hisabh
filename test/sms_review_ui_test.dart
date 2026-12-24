@@ -103,6 +103,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // The picker scrolls horizontally; Transport is among the rendered chips.
+    // The suggested category leads the row, which can leave this one off its
+    // far end.
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Transport'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Transport'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));

@@ -271,31 +271,32 @@ void main() {
     expect(find.text('Add expense'), findsOneWidget);
   });
 
-  testWidgets('every tab FAB has its own hero tag', (tester) async {
-    // The tabs sit in one IndexedStack, so all their FABs are mounted at once.
-    // Sharing the default hero tag throws "multiple heroes share the same tag".
+  testWidgets('each tab offers its primary action in its header', (
+    tester,
+  ) async {
     final state = await _freshState();
     await tester.pumpWidget(HisabhApp(state: state));
     await tester.pumpAndSettle();
 
-    final tags = tester
-        .widgetList<FloatingActionButton>(
-          // IndexedStack marks the inactive tabs offstage, but their heroes
-          // are still in the tree — which is the whole problem.
-          find.byType(FloatingActionButton, skipOffstage: false),
-        )
-        .map((fab) => fab.heroTag)
-        .toList();
-    expect(tags, hasLength(greaterThan(1)));
-    // Unset tags all share one const default, so requiring an explicit String
-    // catches a new FAB that forgot one before it can collide with anything.
-    expect(tags.every((t) => t is String), isTrue, reason: 'tags: $tags');
-    expect(tags.toSet(), hasLength(tags.length), reason: 'tags: $tags');
-
-    // Switching tabs is what actually drives the hero machinery.
-    await tester.tap(find.text('Friends'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+    for (final (tab, action) in [
+      ('Home', 'Add your first expense'),
+      ('Expenses', 'Add expense'),
+      ('Friends', 'Record'),
+    ]) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(tab),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: tab);
+      expect(
+        find.widgetWithText(FilledButton, action),
+        findsOneWidget,
+        reason: tab,
+      );
+    }
   });
 
   group('deleting an expense', () {

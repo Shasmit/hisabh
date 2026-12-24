@@ -493,7 +493,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.groups_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Trips'));
+      await tester.tap(find.text('Trips'));
       await tester.pumpAndSettle();
     }
 
@@ -596,8 +596,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Ankit is the one maybe, and the last row.
-      await reveal(tester, find.widgetWithText(ActionChip, 'Maybe'));
-      await tester.tap(find.widgetWithText(ActionChip, 'Maybe'));
+      await reveal(tester, find.text('Maybe'));
+      await tester.tap(find.text('Maybe'));
       await tester.pumpAndSettle();
 
       expect(state.tripById(trip.id)!.maybes, isEmpty);

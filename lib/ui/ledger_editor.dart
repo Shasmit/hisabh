@@ -6,6 +6,9 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'widgets/calendar_picker.dart';
+import 'widgets/chips.dart';
+import 'widgets/sheets.dart';
+import 'widgets/statement.dart';
 
 /// Records a lend / borrow / repayment. Pass [friend] to lock the sheet to one
 /// person, or leave it null to let the user pick any number of them — the
@@ -143,30 +146,7 @@ class _LedgerEditorSheetState extends State<LedgerEditorSheet> {
   }
 
   Future<void> _addFriendInline() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add a friend'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name'),
-          onSubmitted: (v) => Navigator.pop(dialogContext, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
+    final name = await showAddFriendPrompt(context);
     if (name == null || name.trim().isEmpty || !mounted) return;
     final friend = await AppScope.read(context).addFriend(name);
     if (mounted) setState(() => _friendIds.add(friend.id));
@@ -176,96 +156,75 @@ class _LedgerEditorSheetState extends State<LedgerEditorSheet> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final symbol = state.settings.currencySymbol;
-    final insets = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: insets),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _isEditing ? 'Edit this entry' : 'Record a transaction',
-                style: context.text.headlineSmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _subtitle(state),
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 20),
-              _kindPicker(),
-              const SizedBox(height: 18),
-              if (widget.friend == null && !_isEditing) ...[
-                _friendPicker(state),
-                const SizedBox(height: 18),
-              ],
-              TextFormField(
-                controller: _amount,
-                autofocus: widget.friend != null || _isEditing,
-                onChanged: (_) => setState(() {}),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                style: context.text.titleLarge,
-                decoration: InputDecoration(
-                  labelText: _friendIds.length > 1 ? 'Amount each' : 'Amount',
-                  prefixText: '$symbol ',
-                ),
-                validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
-              ),
-              if (_friendIds.length > 1 && _amountValue > 0)
-                _perPersonNote(symbol),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final picked = await pickAppDate(
-                    context: context,
-                    initial: _date,
-                    first: DateTime(2015),
-                    last: DateTime.now(),
-                  );
-                  if (picked != null) setState(() => _date = picked);
-                },
-                icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                label: Text(context.friendly(_date)),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _note,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'What for? (optional)',
-                  hintText: 'Concert ticket',
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(
-                    _isEditing
-                        ? 'Save changes'
-                        : _friendIds.length > 1
-                        ? 'Save ${_friendIds.length} entries'
-                        : 'Save to ledger',
-                  ),
-                ),
-              ),
-            ],
+    return FormSheet(
+      formKey: _formKey,
+      title: _isEditing ? 'Edit this entry' : 'Record a transaction',
+      description: _subtitle(state),
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: Text(
+            _isEditing
+                ? 'Save changes'
+                : _friendIds.length > 1
+                ? 'Save ${_friendIds.length} entries'
+                : 'Save to ledger',
           ),
         ),
       ),
+      children: [
+        _kindPicker(),
+        const SizedBox(height: 24),
+        if (widget.friend == null && !_isEditing) ...[
+          _friendPicker(state),
+          const SizedBox(height: 24),
+        ],
+        TextFormField(
+          controller: _amount,
+          autofocus: widget.friend != null || _isEditing,
+          onChanged: (_) => setState(() {}),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          style: context.text.titleLarge,
+          decoration: InputDecoration(
+            labelText: _friendIds.length > 1 ? 'Amount each' : 'Amount',
+            prefixText: '$symbol ',
+          ),
+          validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
+        ),
+        if (_friendIds.length > 1 && _amountValue > 0) _perPersonNote(symbol),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _note,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'What for? (optional)',
+            hintText: 'Concert ticket',
+          ),
+        ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await pickAppDate(
+                context: context,
+                initial: _date,
+                first: DateTime(2015),
+                last: DateTime.now(),
+              );
+              if (picked != null) setState(() => _date = picked);
+            },
+            icon: const Icon(Icons.calendar_today_outlined, size: 16),
+            label: Text(context.friendly(_date)),
+          ),
+        ),
+      ],
     );
   }
 
@@ -287,24 +246,15 @@ class _LedgerEditorSheetState extends State<LedgerEditorSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Type',
-          style: context.text.labelLarge?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        const FieldLabel('Type'),
+        ChipGroup(
           children: [
             for (final kind in LedgerKind.values)
-              ChoiceChip(
+              PickChip(
+                label: kind.label,
+                icon: kind.icon,
                 selected: _kind == kind,
-                onSelected: (_) => setState(() => _kind = kind),
-                avatar: Icon(kind.icon, size: 16),
-                label: Text(kind.label),
-                showCheckmark: false,
+                onPicked: () => setState(() => _kind = kind),
               ),
           ],
         ),
@@ -331,56 +281,37 @@ class _LedgerEditorSheetState extends State<LedgerEditorSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                _friendIds.length > 1
-                    ? 'Friends · ${_friendIds.length} picked'
-                    : 'Friends',
-                style: context.text.labelLarge?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-            // Only worth the space once there is more than one person to
-            // sweep up, and once picking them all is not just tapping the one
-            // chip that exists.
-            if (all.length > 1)
-              TextButton(
-                onPressed: () => setState(() {
-                  if (allPicked) {
-                    _friendIds.clear();
-                  } else {
-                    _friendIds.addAll(all.map((f) => f.id));
-                  }
-                }),
-                child: Text(allPicked ? 'Clear' : 'Select all'),
-              ),
-          ],
+        FieldLabel(
+          _friendIds.length > 1
+              ? 'Friends · ${_friendIds.length} picked'
+              : 'Friends',
+          // Only worth the space once there is more than one person to sweep
+          // up, and once picking them all is not just tapping the one chip
+          // that exists.
+          action: all.length > 1
+              ? TextButton(
+                  onPressed: () => setState(() {
+                    if (allPicked) {
+                      _friendIds.clear();
+                    } else {
+                      _friendIds.addAll(all.map((f) => f.id));
+                    }
+                  }),
+                  child: Text(allPicked ? 'Clear' : 'Select all'),
+                )
+              : null,
         ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        ChipGroup(
           children: [
             for (final friend in all)
-              FilterChip(
+              PersonChip.multiple(
+                friend: friend,
                 selected: _friendIds.contains(friend.id),
-                onSelected: (picked) => setState(() {
-                  if (picked) {
-                    _friendIds.add(friend.id);
-                  } else {
-                    _friendIds.remove(friend.id);
-                  }
+                onPicked: () => setState(() {
+                  if (!_friendIds.remove(friend.id)) _friendIds.add(friend.id);
                 }),
-                label: Text(friend.name),
               ),
-            ActionChip(
-              onPressed: _addFriendInline,
-              avatar: const Icon(Icons.person_add_alt_rounded, size: 16),
-              label: const Text('New friend'),
-            ),
+            AddChip(label: 'New friend', onPressed: _addFriendInline),
           ],
         ),
       ],
@@ -395,26 +326,12 @@ class _LedgerEditorSheetState extends State<LedgerEditorSheet> {
     final each = formatMoney(_amountValue, symbol: symbol);
     final total = formatMoney(_amountValue * _friendIds.length, symbol: symbol);
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.colors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.groups_rounded, size: 18, color: context.colors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              '$each each, one row per person — '
-              '$total across ${pluralize(_friendIds.length, 'friend')}.',
-              style: context.text.bodySmall,
-            ),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: NoteLine(
+        '$each each, one row per person — '
+        '$total across ${pluralize(_friendIds.length, 'friend')}.',
+        icon: Icons.groups_outlined,
       ),
     );
   }
@@ -436,29 +353,10 @@ Future<void> showReminderDialog(
 
   await showDialog<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Reminder message'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: dialogContext.colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(message, style: dialogContext.text.bodyMedium),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Copy it and send from wherever you two normally talk.',
-            style: dialogContext.text.bodySmall?.copyWith(
-              color: dialogContext.colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+    builder: (dialogContext) => StatementDialog(
+      title: 'Reminder message',
+      description: 'Copy it and send from wherever you two normally talk.',
+      content: Text(message, style: dialogContext.text.bodyLarge),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext),

@@ -94,26 +94,22 @@ flutter:
     - assets/images/logo_wordmark_dark.svg
     - assets/images/
 
+  # The same four faces the website uses, as native TTFs. All are variable
+  # fonts: FontWeight drives the weight axis, so one file covers every weight.
   fonts:
-    - family: Inter
+    - family: Funnel Display
       fonts:
-        - asset: assets/fonts/Inter-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/Inter-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Inter-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Inter-Bold.ttf
-          weight: 700
-    # Used for money figures only — see AppTheme.numericFontFamily.
-    - family: Space Grotesk
+        - asset: assets/fonts/FunnelDisplay.ttf
+    - family: Geist
       fonts:
-        - asset: assets/fonts/SpaceGrotesk-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/SpaceGrotesk-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/SpaceGrotesk-Bold.ttf
-          weight: 700
+        - asset: assets/fonts/Geist.ttf
+    - family: Geist Mono
+      fonts:
+        - asset: assets/fonts/GeistMono.ttf
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader-Italic.ttf
+          style: italic
 
   # To add assets to your application, add an assets section, like this:
   # assets:

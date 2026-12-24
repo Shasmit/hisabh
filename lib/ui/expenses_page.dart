@@ -50,137 +50,93 @@ class _ExpensesPageState extends State<ExpensesPage> {
     }
     final days = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
 
-    return Scaffold(
-      appBar: AppBar(
-        title: _searching
-            ? TextField(
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Search expenses',
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
-                onChanged: (v) => setState(() => _query = v),
-              )
-            : const Text('Expenses'),
-        actions: [
-          ExpenseVisibilityButton(state: state),
-          IconButton(
-            tooltip: _searching ? 'Close search' : 'Search',
-            onPressed: () => setState(() {
-              _searching = !_searching;
-              if (!_searching) _query = '';
-            }),
-            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
-          ),
-        ],
-      ),
-      // Tabs live together in an IndexedStack, so every FAB needs its own
-      // hero tag — the default tag is shared and collides.
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'expenses-fab',
-        onPressed: () => showExpenseEditor(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Expense'),
-        elevation: 0,
-      ),
-      body: Column(
-        children: [
-          _monthBar(context, monthExpenses, month, isCurrentMonth),
-          _categoryBar(state, monthExpenses),
-          const SizedBox(height: 4),
-          Expanded(
-            child: days.isEmpty
-                ? EmptyState(
-                    icon: Icons.receipt_long_rounded,
-                    title: monthExpenses.isEmpty
-                        ? 'Nothing logged in ${context.monthLabel(month)}'
-                        : 'No matches',
-                    message: monthExpenses.isEmpty
-                        ? 'Tap the button below to add the first one. Two weeks '
-                              'of honest logging is enough to see real patterns.'
-                        : 'Try a different search or category filter.',
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 100),
-                    itemCount: days.length,
-                    itemBuilder: (context, i) {
-                      final day = days[i];
-                      final items = grouped[day]!
-                        ..sort((a, b) => b.date.compareTo(a.date));
-                      return _daySection(context, state, day, items);
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _monthBar(
-    BuildContext context,
-    List<Expense> monthExpenses,
-    DateTime month,
-    bool isCurrentMonth,
-  ) {
     final total = AppState.netTotal(monthExpenses);
-    final gross = AppState.grossTotal(monthExpenses);
-    final shared = gross - total;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: AppCard(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => setState(
-                    () => _anchor = context.calendar.monthStep(month, -1),
-                  ),
-                  icon: const Icon(Icons.chevron_left_rounded),
-                ),
-                Expanded(
-                  child: Text(
-                    context.monthLabel(month),
-                    textAlign: TextAlign.center,
-                    style: context.text.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  onPressed: isCurrentMonth
-                      ? null
-                      : () => setState(
-                          () => _anchor = context.calendar.monthStep(month, 1),
-                        ),
-                  icon: const Icon(Icons.chevron_right_rounded),
-                ),
-              ],
-            ),
-            Text(
-              context.expenseMoney(total),
-              style: context.text.displaySmall?.numeric,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              shared > 0
-                  ? '${pluralize(monthExpenses.length, 'entry', 'entries')} · '
-                        '${context.expenseMoney(shared)} of it recoverable from friends'
-                  : pluralize(monthExpenses.length, 'entry', 'entries'),
-              textAlign: TextAlign.center,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
+    final shared = AppState.grossTotal(monthExpenses) - total;
+
+    return StatementPage(
+      title: 'Expenses',
+      bar: _searching
+          ? TextField(
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Search expenses',
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
               ),
-            ),
-          ],
+              onChanged: (v) => setState(() => _query = v),
+            )
+          : null,
+      barActions: [
+        ExpenseVisibilityButton(state: state),
+        IconButton(
+          tooltip: _searching ? 'Close search' : 'Search',
+          onPressed: () => setState(() {
+            _searching = !_searching;
+            if (!_searching) _query = '';
+          }),
+          icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
         ),
+      ],
+      subheader: (context) => MonthStepper(
+        label: context.monthLabel(month),
+        onPrevious: () => setState(() => _anchor = cal.monthStep(month, -1)),
+        onNext: isCurrentMonth
+            ? null
+            : () => setState(() => _anchor = cal.monthStep(month, 1)),
       ),
+      action: PageAction(
+        label: 'Add expense',
+        onPressed: () => showExpenseEditor(context),
+      ),
+      header: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MoneyFigure(context.expenseMoney(total), size: 60),
+          const SizedBox(height: 4),
+          Text(
+            shared > 0
+                ? '${pluralize(monthExpenses.length, 'entry', 'entries')} · '
+                      '${context.expenseMoney(shared)} more to come back from friends'
+                : pluralize(monthExpenses.length, 'entry', 'entries'),
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+      children: [
+        _categoryBar(context, state, monthExpenses),
+        if (days.isEmpty)
+          monthExpenses.isEmpty
+              ? EmptyState(
+                  title: 'Nothing logged in ${context.monthLabel(month)}',
+                  message:
+                      'Add the first one above. Two weeks of honest logging '
+                      'is enough to see real patterns.',
+                )
+              : const EmptyState(
+                  title: 'No matches',
+                  message: 'Try a different search or category filter.',
+                )
+        else
+          for (final day in days)
+            _daySection(
+              context,
+              state,
+              day,
+              grouped[day]!..sort((a, b) => b.date.compareTo(a.date)),
+            ),
+      ],
     );
   }
 
-  Widget _categoryBar(AppState state, List<Expense> monthExpenses) {
+  Widget _categoryBar(
+    BuildContext context,
+    AppState state,
+    List<Expense> monthExpenses,
+  ) {
     final used =
         state
             .categoryTotals(monthExpenses)
@@ -189,36 +145,17 @@ class _ExpensesPageState extends State<ExpensesPage> {
             .toList()
           ..sort((a, b) => b.value.compareTo(a.value));
     if (used.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              selected: _category == null,
-              onSelected: (_) => setState(() => _category = null),
-              label: const Text('All'),
-              showCheckmark: false,
-            ),
-          ),
-          for (final entry in used)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                selected: _category == entry.key,
-                onSelected: (_) => setState(
-                  () => _category = _category == entry.key ? null : entry.key,
-                ),
-                avatar: Icon(entry.key.icon, size: 15, color: entry.key.color),
-                label: Text(entry.key.label),
-                selectedColor: entry.key.color.withValues(alpha: 0.16),
-                showCheckmark: false,
-              ),
-            ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: UnderlineTabs<ExpenseCategory?>(
+        padding: EdgeInsets.symmetric(horizontal: pageGutter(context)),
+        items: [
+          (value: null, label: 'All'),
+          for (final e in used) (value: e.key, label: e.key.label),
         ],
+        selected: _category,
+        onSelected: (c) =>
+            setState(() => _category = _category == c ? null : c),
       ),
     );
   }
@@ -229,43 +166,23 @@ class _ExpensesPageState extends State<ExpensesPage> {
     DateTime day,
     List<Expense> items,
   ) {
-    final dayTotal = AppState.netTotal(items);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.friendly(day),
-                  style: context.text.labelLarge?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Text(
-                context.expenseMoney(dayTotal),
-                style: context.text.labelLarge
-                    ?.copyWith(color: context.colors.onSurfaceVariant)
-                    .numeric,
-              ),
-            ],
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        pageGutter(context),
+        24,
+        pageGutter(context),
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LedgerHeading.total(
+            left: context.friendly(day),
+            total: context.expenseMoney(AppState.netTotal(items)),
           ),
-        ),
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              for (var i = 0; i < items.length; i++) ...[
-                ExpenseTile(expense: items[i], state: state),
-                if (i != items.length - 1) const Divider(height: 1, indent: 70),
-              ],
-            ],
-          ),
-        ),
-      ],
+          for (final e in items) ExpenseTile(expense: e, state: state),
+        ],
+      ),
     );
   }
 }
@@ -294,38 +211,10 @@ class ExpenseTile extends StatelessWidget {
               'you on it will be cleared from the khata too. This cannot be '
               'undone once the undo prompt goes.'
         : 'It will be removed from this month\'s totals.',
-    preview: Row(
-      children: [
-        CategoryAvatar(category: expense.category),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                expense.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.titleSmall,
-              ),
-              const SizedBox(height: 1),
-              Text(
-                '${expense.category.label} · ${context.friendly(expense.date)}',
-                style: context.text.labelSmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          context.expenseMoney(expense.amount),
-          style: context.text.titleSmall
-              ?.copyWith(fontWeight: FontWeight.w700)
-              .numeric,
-        ),
-      ],
+    preview: ConfirmPreview(
+      title: expense.title,
+      detail: '${expense.category.label} · ${context.friendly(expense.date)}',
+      amount: context.expenseMoney(expense.amount),
     ),
   );
 
@@ -339,15 +228,7 @@ class ExpenseTile extends StatelessWidget {
     return Dismissible(
       key: ValueKey(expense.id),
       direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        color: context.semantic.negativeSurface,
-        child: Icon(
-          Icons.delete_outline_rounded,
-          color: context.semantic.negative,
-        ),
-      ),
+      background: const DeleteBackground(),
       confirmDismiss: (_) => _confirmDelete(context),
       onDismissed: (_) async {
         final removed = expense;
@@ -373,45 +254,20 @@ class ExpenseTile extends StatelessWidget {
             ),
           );
       },
-      child: ListTile(
+      child: LedgerRow(
         onTap: () => showExpenseEditor(context, existing: expense),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: CategoryAvatar(category: expense.category),
-        title: Text(
-          expense.title,
-          style: context.text.bodyLarge,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          [
-            expense.category.label,
-            if (dense) context.friendly(expense.date),
-            if (friends.isNotEmpty) 'split with ${friends.join(', ')}',
-            if (expense.note.isNotEmpty && friends.isEmpty) expense.note,
-          ].join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.text.bodySmall?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              context.expenseMoney(expense.myShare),
-              style: context.text.titleSmall?.numeric,
-            ),
-            if (expense.isShared)
-              Text(
-                'of ${context.expenseMoney(expense.amount)}',
-                style: context.text.labelSmall
-                    ?.copyWith(color: context.colors.onSurfaceVariant)
-                    .numeric,
-              ),
-          ],
-        ),
+        title: expense.title,
+        metaLeading: CategoryDot(category: expense.category),
+        meta: [
+          if (dense) context.friendly(expense.date),
+          expense.category.label,
+          if (friends.isNotEmpty) 'split with ${friends.join(', ')}',
+          if (expense.note.isNotEmpty && friends.isEmpty) expense.note,
+        ].join(' · '),
+        amount: context.expenseMoney(expense.myShare),
+        amountNote: expense.isShared
+            ? 'of ${context.expenseMoney(expense.amount)}'
+            : null,
       ),
     );
   }

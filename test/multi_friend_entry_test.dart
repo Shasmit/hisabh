@@ -149,7 +149,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.groups_outlined));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FloatingActionButton, 'Record'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Record'));
       await tester.pumpAndSettle();
     }
 
@@ -236,7 +236,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sandip').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FloatingActionButton, 'Add entry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
       await tester.pumpAndSettle();
 
       expect(find.text('With Sandip.'), findsOneWidget);

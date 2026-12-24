@@ -3,7 +3,7 @@
 A personal expense book with a friends ledger and an opinion of its own.
 
 - **Expenses** — log what you spend, categorised, searchable, month by month.
-- **Friends** — a khata of who owes whom, as cards or a spreadsheet-style sheet.
+- **Friends** — a khata of who owes whom, as a ledger or a spreadsheet-style sheet.
 - **Insights** — a rule-based read on your habits: pace against budget, category
   concentration, small leaks, recurring charges, and a 0-100 health score.
 
@@ -29,10 +29,10 @@ lib/
     store.dart              JSON persistence in shared_preferences
     settings.dart           Currency, monthly budget, theme
   insights/insight_engine.dart   Every opinion the app forms, plus the health score
-  theme/app_theme.dart      Material 3 light/dark + semantic colours
+  theme/app_theme.dart      Palette, type scale, light/dark themes, theme extensions
   ui/
     home_shell.dart         Bottom navigation
-    dashboard_page.dart     Month total, budget meter, 14-day trend, donut, top insights
+    dashboard_page.dart     Month total, ruled key figures, 14-day trend, top insights
     expenses_page.dart      Month list grouped by day, filters, search
     ledger_page.dart        Friend balances, sheet view, clipboard export
     friend_detail_page.dart One friend's history with a running balance
@@ -40,8 +40,21 @@ lib/
     settings_page.dart      Currency, budget, theme, backup, sample data
     expense_editor.dart     Add/edit an expense, including splitting it with friends
     ledger_editor.dart      Record a lend / borrow / repayment
-    widgets/                Hand-drawn donut, bar and gauge charts; shared cards
+    widgets/statement.dart  Shared page header, ledger rows, figures, tabs, empty states
+    widgets/sheets.dart     Shared frame for forms, dialogs and option sheets
+    widgets/chips.dart      Category, person and option chips
+    widgets/charts.dart     Hand-drawn bar chart, 0-100 scale, category strip
 ```
+
+## Look
+
+Dark teal header, pale yellow canvas, thin rules. New screens should start from
+`StatementPage` and new forms from `FormSheet`. Colours come from `ColorScheme`
+plus the `SemanticColors` and `StatementStyle` theme extensions, not literals.
+
+Four bundled typefaces, each with its OFL licence in `assets/fonts/`: Funnel
+Display (titles, large figures), Geist (text and controls), Geist Mono (ledger
+amounts, dates, chart ticks) and Newsreader Italic (short captions).
 
 ## How the money maths works
 

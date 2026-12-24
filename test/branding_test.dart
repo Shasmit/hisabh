@@ -38,7 +38,15 @@ void main() {
           for (final v in f['fonts'] as List) v['asset'] as String,
         ];
       }
-      expect(families.keys, containsAll(['Inter', AppTheme.numericFontFamily]));
+      expect(
+        families.keys,
+        containsAll([
+          AppTheme.fontFamily,
+          AppTheme.displayFontFamily,
+          AppTheme.numericFontFamily,
+          AppTheme.captionFontFamily,
+        ]),
+      );
       for (final entry in families.entries) {
         for (final asset in entry.value) {
           expect(
@@ -77,7 +85,7 @@ void main() {
   group('numeric face', () {
     test('applies to a style without disturbing the rest of it', () {
       const base = TextStyle(
-        fontFamily: 'Inter',
+        fontFamily: AppTheme.fontFamily,
         fontSize: 22,
         fontWeight: FontWeight.w700,
         color: Color(0xFF123456),
@@ -100,7 +108,7 @@ void main() {
       await tester.pumpWidget(HisabhApp(state: state));
       await tester.pumpAndSettle();
 
-      // StatTile values are always figures.
+      // Summary figures are set in the display face; ledgers stay in mono.
       final tile = tester.widget<StatTile>(find.byType(StatTile).first);
       final value = tester.widget<Text>(
         find.descendant(
@@ -108,7 +116,7 @@ void main() {
           matching: find.text(tile.value),
         ),
       );
-      expect(value.style?.fontFamily, AppTheme.numericFontFamily);
+      expect(value.style?.fontFamily, AppTheme.displayFontFamily);
 
       // The tile's own label is prose and stays on the body face.
       final label = tester.widget<Text>(
@@ -117,7 +125,7 @@ void main() {
           matching: find.text(tile.label),
         ),
       );
-      expect(label.style?.fontFamily, isNot(AppTheme.numericFontFamily));
+      expect(label.style?.fontFamily, isNot(AppTheme.displayFontFamily));
     });
   });
 

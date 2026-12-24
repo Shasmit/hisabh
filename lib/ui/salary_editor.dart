@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/app_state.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'widgets/calendar_picker.dart';
+import 'widgets/sheets.dart';
+import 'widgets/statement.dart';
 
 /// Records the pay for one month. Pass [month] to edit a specific month,
 /// otherwise it opens on the current one.
@@ -83,108 +84,104 @@ class _SalaryEditorSheetState extends State<SalaryEditorSheet> {
       _receivedOn.day,
     ).difference(expected).inDays;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Salary', style: context.text.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'One entry per month. Recording a month again replaces it.',
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: _amount,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  prefixText: '$symbol ',
-                ),
-                validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
-              ),
-              const SizedBox(height: 14),
-              _monthRow(context),
-              const SizedBox(height: 10),
-              _receivedRow(context),
-              const SizedBox(height: 12),
-              _timingNote(context, expected, daysLate),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _note,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Note (optional)'),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: const Text('Save salary'),
-                ),
-              ),
-            ],
-          ),
+    return FormSheet(
+      formKey: _formKey,
+      title: 'Salary',
+      description: 'One entry per month. Recording a month again replaces it.',
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: _saving ? null : _save,
+          child: const Text('Save salary'),
         ),
       ),
+      children: [
+        AmountField(
+          controller: _amount,
+          symbol: symbol,
+          autofocus: true,
+          validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
+        ),
+        const SizedBox(height: 14),
+        _monthRow(context),
+        const Divider(),
+        _receivedRow(context),
+        const Divider(),
+        const SizedBox(height: 14),
+        _timingNote(context, expected, daysLate),
+        const SizedBox(height: 20),
+        TextFormField(
+          controller: _note,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Note (optional)'),
+        ),
+      ],
     );
   }
 
-  Widget _monthRow(BuildContext context) {
-    return Row(
+  Widget _monthRow(BuildContext context) => _row(
+    'Salary for',
+    Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(child: Text('Salary for', style: context.text.bodyMedium)),
         IconButton(
+          tooltip: 'Previous month',
           onPressed: () => setState(
             () => _forMonth = context.calendar.monthStep(_forMonth, -1),
           ),
           icon: const Icon(Icons.chevron_left_rounded),
         ),
-        Text(context.monthLabel(_forMonth), style: context.text.titleSmall),
+        Flexible(
+          child: Text(
+            context.monthLabel(_forMonth),
+            textAlign: TextAlign.center,
+            style: context.statement.caption.copyWith(
+              fontSize: 19,
+              color: context.colors.onSurface,
+            ),
+          ),
+        ),
         IconButton(
+          tooltip: 'Next month',
           onPressed: () => setState(
             () => _forMonth = context.calendar.monthStep(_forMonth, 1),
           ),
           icon: const Icon(Icons.chevron_right_rounded),
         ),
       ],
-    );
-  }
+    ),
+  );
+
+  /// A label and its control. The control drops underneath when the two do not
+  /// fit side by side, which large text settings make likely.
+  Widget _row(String label, Widget control) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(label, style: context.text.labelLarge),
+        control,
+      ],
+    ),
+  );
 
   Widget _receivedRow(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text('Received on', style: context.text.bodyMedium)),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final picked = await pickAppDate(
-              context: context,
-              initial: _receivedOn,
-              first: DateTime(2015),
-              last: DateTime.now().add(const Duration(days: 365)),
-            );
-            if (picked != null) setState(() => _receivedOn = picked);
-          },
-          icon: const Icon(Icons.calendar_today_rounded, size: 16),
-          label: Text(context.fullDate(_receivedOn)),
-        ),
-      ],
+    return _row(
+      'Received on',
+      OutlinedButton.icon(
+        onPressed: () async {
+          final picked = await pickAppDate(
+            context: context,
+            initial: _receivedOn,
+            first: DateTime(2015),
+            last: DateTime.now().add(const Duration(days: 365)),
+          );
+          if (picked != null) setState(() => _receivedOn = picked);
+        },
+        icon: const Icon(Icons.calendar_today_outlined, size: 16),
+        label: Text(context.fullDate(_receivedOn)),
+      ),
     );
   }
 
@@ -192,10 +189,10 @@ class _SalaryEditorSheetState extends State<SalaryEditorSheet> {
   /// after saving.
   Widget _timingNote(BuildContext context, DateTime expected, int daysLate) {
     final semantic = context.semantic;
-    final (color, surface) = switch (daysLate) {
-      > 0 => (semantic.negative, semantic.negativeSurface),
-      < 0 => (semantic.positive, semantic.positiveSurface),
-      _ => (semantic.info, semantic.infoSurface),
+    final color = switch (daysLate) {
+      > 0 => semantic.negative,
+      < 0 => semantic.positive,
+      _ => semantic.info,
     };
     final timing = SalaryTiming(
       entry: SalaryEntry(
@@ -207,20 +204,10 @@ class _SalaryEditorSheetState extends State<SalaryEditorSheet> {
       expectedOn: expected,
       daysLate: daysLate,
     );
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Text(
-        '${timing.label} — due ${context.fullDate(expected)}',
-        style: context.text.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+    return NoteLine(
+      '${timing.label} — due ${context.fullDate(expected)}',
+      icon: Icons.schedule_rounded,
+      color: color,
     );
   }
 }

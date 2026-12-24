@@ -60,10 +60,9 @@ class _VisibilityButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
       onPressed: onToggle,
       icon: Icon(
-        hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+        hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         size: 20,
       ),
     );

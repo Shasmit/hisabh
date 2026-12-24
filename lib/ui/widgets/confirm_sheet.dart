@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'sheets.dart';
+import 'statement.dart';
 
 /// The app's one confirmation surface.
 ///
@@ -60,78 +62,42 @@ class _ConfirmSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final semantic = context.semantic;
-    final accent = destructive ? semantic.negative : context.colors.primary;
-    final accentSurface = destructive
-        ? semantic.negativeSurface
-        : context.colors.primaryContainer;
-
     // Scrollable so a long message or a wrapped preview stays reachable
     // rather than overflowing, while short content still hugs its height.
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accentSurface,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, color: accent, size: 22),
-          ),
-          const SizedBox(height: 16),
-          Text(title, style: context.text.titleLarge),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-              height: 1.45,
-            ),
-          ),
-          if (preview != null) ...[
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: context.colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: semantic.subtleBorder),
+          SheetHeader(title: title, description: message),
+          if (preview != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kGutter,
+                vertical: 8,
               ),
               child: preview,
             ),
-          ],
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(cancelLabel),
-                ),
+          SheetFooter(
+            child: FooterPair(
+              first: OutlinedButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(cancelLabel),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  // The destructive action is coloured, not just labelled, so
-                  // it does not read as the safe default.
-                  style: destructive
-                      ? FilledButton.styleFrom(
-                          backgroundColor: accent,
-                          foregroundColor: context.colors.surface,
-                        )
-                      : null,
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(confirmLabel),
-                ),
+              second: FilledButton.icon(
+                // The destructive action is coloured, not just labelled,
+                // so it does not read as the safe default.
+                style: destructive
+                    ? FilledButton.styleFrom(
+                        backgroundColor: context.colors.error,
+                        foregroundColor: context.colors.onError,
+                      )
+                    : null,
+                onPressed: () => Navigator.pop(context, true),
+                icon: Icon(icon, size: 18),
+                label: Text(confirmLabel),
               ),
-            ],
+            ),
           ),
         ],
       ),

@@ -9,6 +9,7 @@ import '../utils/formatters.dart';
 import 'widgets/app_logo.dart';
 import 'widgets/common.dart';
 import 'widgets/confirm_sheet.dart';
+import 'widgets/sheets.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -18,75 +19,57 @@ class SettingsPage extends StatelessWidget {
     final state = AppScope.of(context);
     final settings = state.settings;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-        children: [
-          const SectionHeader(title: 'Money'),
-          AppCard(
-            padding: EdgeInsets.zero,
+    return StatementPage(
+      title: 'Settings',
+      caption: 'Preferences and backups.',
+      children: [
+        SectionPair(
+          first: StatementSection(
+            title: 'Money',
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.currency_exchange_rounded),
-                  title: const Text('Currency symbol'),
-                  subtitle: Text(settings.currencySymbol),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                const Divider(),
+                _SettingRow(
+                  title: 'Currency symbol',
+                  value: settings.currencySymbol,
                   onTap: () => _editCurrency(context, state),
                 ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.savings_rounded),
-                  title: const Text('Monthly budget'),
-                  subtitle: Text(
-                    settings.hasBudget
-                        ? context.money(settings.monthlyBudget)
-                        : 'Not set — insights fall back to month-on-month',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _editBudget(context, state),
+                _SettingRow(
+                  title: 'Monthly budget',
+                  subtitle: settings.hasBudget
+                      ? null
+                      : 'Without one, insights fall back to month-on-month',
+                  value: settings.hasBudget
+                      ? context.money(settings.monthlyBudget)
+                      : 'Not set',
+                  onTap: () => showBudgetEditor(context, state),
                 ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.event_available_rounded),
-                  title: const Text('Pay day'),
-                  subtitle: Text(
-                    'Day ${settings.expectedPayDay} of the month — salary is '
-                    'measured late against this',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                _SettingRow(
+                  title: 'Pay day',
+                  subtitle: 'Salary is measured late against this',
+                  value: 'Day ${settings.expectedPayDay}',
                   onTap: () => _editPayDay(context, state),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
-          const SectionHeader(title: 'Appearance'),
-          AppCard(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          second: StatementSection(
+            title: 'Appearance',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Theme', style: context.text.bodyMedium),
-                const SizedBox(height: 10),
+                const FieldLabel('Theme'),
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(
                       value: 'system',
-                      label: Text('System'),
-                      icon: Icon(Icons.brightness_auto_rounded, size: 16),
+                      label: _SegmentLabel('System'),
                     ),
                     ButtonSegment(
                       value: 'light',
-                      label: Text('Light'),
-                      icon: Icon(Icons.light_mode_rounded, size: 16),
+                      label: _SegmentLabel('Light'),
                     ),
-                    ButtonSegment(
-                      value: 'dark',
-                      label: Text('Dark'),
-                      icon: Icon(Icons.dark_mode_rounded, size: 16),
-                    ),
+                    ButtonSegment(value: 'dark', label: _SegmentLabel('Dark')),
                   ],
                   selected: {settings.themeMode},
                   showSelectedIcon: false,
@@ -94,24 +77,14 @@ class SettingsPage extends StatelessWidget {
                     settings.copyWith(themeMode: s.first),
                   ),
                 ),
-                const SizedBox(height: 18),
-                Text('Calendar', style: context.text.bodyMedium),
-                const SizedBox(height: 4),
-                Text(
-                  'Changes how dates read and how months are counted. Your '
-                  'entries are untouched — ${context.fullDate(DateTime.now())} '
-                  'is today either way.',
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 24),
+                const FieldLabel('Calendar'),
                 SegmentedButton<AppCalendar>(
                   segments: [
                     for (final c in AppCalendar.values)
                       ButtonSegment(
                         value: c,
-                        label: Text('${c.label} (${c.abbreviation})'),
+                        label: _SegmentLabel('${c.label} (${c.abbreviation})'),
                       ),
                   ],
                   selected: {settings.calendar},
@@ -120,127 +93,92 @@ class SettingsPage extends StatelessWidget {
                     settings.copyWith(calendar: s.first),
                   ),
                 ),
-              ],
-            ),
-          ),
-          if (SmsCapture.isSupported) ...[
-            const SizedBox(height: 22),
-            const SectionHeader(
-              title: 'Bank alerts',
-              subtitle: 'Turn spending texts into expenses',
-            ),
-            AppCard(child: _SmsCaptureTile(state: state)),
-          ],
-          const SizedBox(height: 22),
-          const SectionHeader(
-            title: 'Data',
-            subtitle: 'Everything is stored on this device only',
-          ),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.download_rounded),
-                  title: const Text('Copy a backup'),
-                  subtitle: const Text('Full JSON export to the clipboard'),
-                  onTap: () async {
-                    final json = await state.store.exportJson();
-                    await Clipboard.setData(ClipboardData(text: json));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Backup copied')),
-                      );
-                    }
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.upload_rounded),
-                  title: const Text('Restore from a backup'),
-                  subtitle: const Text('Merges a JSON export into your data'),
-                  onTap: () => _importBackup(context, state),
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_forever_rounded,
-                    color: context.semantic.negative,
-                  ),
-                  title: Text(
-                    'Erase all data',
-                    style: TextStyle(color: context.semantic.negative),
-                  ),
-                  onTap: () => _confirmClear(context, state),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          const SectionHeader(title: 'About'),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const AppLogo(height: 30),
                 const SizedBox(height: 10),
                 Text(
-                  'A personal expense book with a friends ledger and an opinion '
-                  'of its own. ${pluralize(state.expenses.length, 'expense')} and '
-                  '${pluralize(state.friends.length, 'friend')} tracked so far.',
+                  'Changes how dates read and how months are counted. Your '
+                  'entries are untouched — ${context.fullDate(DateTime.now())} '
+                  'is today either way.',
                   style: context.text.bodySmall?.copyWith(
                     color: context.colors.onSurfaceVariant,
-                    height: 1.5,
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+        if (SmsCapture.isSupported)
+          StatementSection(
+            title: 'Bank alerts',
+            subtitle: 'Turn spending texts into expenses',
+            child: _SmsCaptureTile(state: state),
+          ),
+        StatementSection(
+          title: 'Data',
+          subtitle: 'Everything is stored on this device only',
+          child: Column(
+            children: [
+              const Divider(),
+              _SettingRow(
+                title: 'Copy a backup',
+                subtitle: 'Full JSON export to the clipboard',
+                icon: Icons.copy_rounded,
+                onTap: () async {
+                  final json = await state.store.exportJson();
+                  await Clipboard.setData(ClipboardData(text: json));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Backup copied')),
+                    );
+                  }
+                },
+              ),
+              _SettingRow(
+                title: 'Restore from a backup',
+                subtitle: 'Merges a JSON export into your data',
+                icon: Icons.upload_rounded,
+                onTap: () => _importBackup(context, state),
+              ),
+              _SettingRow(
+                title: 'Erase all data',
+                icon: Icons.delete_outline_rounded,
+                color: context.semantic.negative,
+                onTap: () => _confirmClear(context, state),
+              ),
+            ],
+          ),
+        ),
+        StatementSection(
+          title: 'About',
+          divider: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppLogo(height: 28),
+              const SizedBox(height: 12),
+              Text(
+                'A personal expense book with a friends ledger and an opinion '
+                'of its own. ${pluralize(state.expenses.length, 'expense')} and '
+                '${pluralize(state.friends.length, 'friend')} tracked so far.',
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   Future<void> _editCurrency(BuildContext context, AppState state) async {
-    final controller = TextEditingController(
-      text: state.settings.currencySymbol,
-    );
-    final value = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Currency symbol'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 4,
-              decoration: const InputDecoration(hintText: 'Rs'),
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final s in ['Rs', '₹', '\$', '€', '£'])
-                  ActionChip(
-                    label: Text(s),
-                    onPressed: () => Navigator.pop(c, s),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+    final value = await showTextPrompt(
+      context,
+      title: 'Currency symbol',
+      label: 'Symbol',
+      hint: 'Rs',
+      initial: state.settings.currencySymbol,
+      maxLength: 4,
+      suggestions: const ['Rs', '₹', '\$', '€', '£'],
     );
     if (value != null && value.trim().isNotEmpty) {
       await state.updateSettings(
@@ -249,97 +187,16 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
-  Future<void> _editBudget(BuildContext context, AppState state) async {
-    final controller = TextEditingController(
-      text: state.settings.hasBudget
-          ? state.settings.monthlyBudget.round().toString()
-          : '',
-    );
-    final value = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Monthly budget'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-              ],
-              decoration: InputDecoration(
-                prefixText: '${state.settings.currencySymbol} ',
-                hintText: '0 to turn it off',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'A budget sharpens every insight — pace, projections and the '
-              'health score all key off it.',
-              style: c.text.bodySmall?.copyWith(
-                color: c.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (value == null) return;
-    await state.updateSettings(
-      state.settings.copyWith(monthlyBudget: double.tryParse(value) ?? 0),
-    );
-  }
-
   Future<void> _editPayDay(BuildContext context, AppState state) async {
-    final controller = TextEditingController(
-      text: '${state.settings.expectedPayDay}',
-    );
-    final value = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Pay day'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Which day of the month you are normally paid. A day past the '
-              'end of a short month falls back to its last day.',
-              style: context.text.bodySmall,
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Day of month'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+    final value = await showTextPrompt(
+      context,
+      title: 'Pay day',
+      description:
+          'Which day of the month you are normally paid. A day past the end '
+          'of a short month falls back to its last day.',
+      label: 'Day of month',
+      initial: '${state.settings.expectedPayDay}',
+      keyboardType: TextInputType.number,
     );
     if (value == null) return;
     final day = int.tryParse(value.trim());
@@ -354,44 +211,17 @@ class SettingsPage extends StatelessWidget {
     // editable for a backup that arrived some other way.
     final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
     if (!context.mounted) return;
-    final controller = TextEditingController(
-      text: clip.trimLeft().startsWith('{') ? clip : '',
-    );
-    final raw = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Restore from a backup'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Records are matched on id, so importing the same file twice '
-              'will not duplicate anything.',
-              style: context.text.bodySmall,
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              maxLines: 8,
-              minLines: 4,
-              style: context.text.bodySmall,
-              decoration: const InputDecoration(hintText: 'Paste backup JSON'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text),
-            child: const Text('Import'),
-          ),
-        ],
-      ),
+    final raw = await showTextPrompt(
+      context,
+      title: 'Restore from a backup',
+      description:
+          'Records are matched on id, so importing the same file twice will '
+          'not duplicate anything.',
+      label: 'Backup JSON',
+      initial: clip.trimLeft().startsWith('{') ? clip : '',
+      hint: 'Paste backup JSON',
+      confirmLabel: 'Import',
+      maxLines: 8,
     );
     if (raw == null || raw.trim().isEmpty) return;
 
@@ -428,42 +258,26 @@ class SettingsPage extends StatelessWidget {
     List<ImportProblem> problems,
   ) => showDialog<void>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Skipped records'),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Everything else was imported. These came from an older or '
-              'hand-edited file and were left out:',
-              style: c.text.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final problem in problems.take(20))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        '• ${problem.section} — ${problem.detail}',
-                        style: c.text.bodySmall,
-                      ),
-                    ),
-                  if (problems.length > 20)
-                    Text(
-                      '…and ${problems.length - 20} more',
-                      style: c.text.bodySmall,
-                    ),
-                ],
+    builder: (c) => StatementDialog(
+      title: 'Skipped records',
+      description:
+          'Everything else was imported. These came from an older or '
+          'hand-edited file and were left out.',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final problem in problems.take(20))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                '• ${problem.section} — ${problem.detail}',
+                style: c.text.bodySmall,
               ),
             ),
-          ],
-        ),
+          if (problems.length > 20)
+            Text('…and ${problems.length - 20} more', style: c.text.bodySmall),
+        ],
       ),
       actions: [
         FilledButton(
@@ -484,12 +298,15 @@ class SettingsPage extends StatelessWidget {
       confirmLabel: 'Erase',
       icon: Icons.delete_forever_rounded,
       // The counts make the scale of it concrete in a way prose does not.
-      preview: Text(
-        '${pluralize(state.expenses.length, 'expense')} · '
-        '${pluralize(state.friends.length, 'friend')} · '
-        '${pluralize(state.ledger.length, 'ledger entry', 'ledger entries')} · '
-        '${pluralize(state.salaries.length, 'salary', 'salaries')}',
-        style: context.text.bodySmall,
+      preview: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          '${pluralize(state.expenses.length, 'expense')} · '
+          '${pluralize(state.friends.length, 'friend')} · '
+          '${pluralize(state.ledger.length, 'ledger entry', 'ledger entries')} · '
+          '${pluralize(state.salaries.length, 'salary', 'salaries')}',
+          style: context.text.labelMedium,
+        ),
       ),
     );
     if (!ok) return;
@@ -500,6 +317,95 @@ class SettingsPage extends StatelessWidget {
       ).showSnackBar(const SnackBar(content: Text('All data erased')));
     }
   }
+}
+
+/// Asks for the monthly budget. Also reached from the overview, where a month
+/// without one says so.
+Future<void> showBudgetEditor(BuildContext context, AppState state) async {
+  final value = await showTextPrompt(
+    context,
+    title: 'Monthly budget',
+    description:
+        'A budget sharpens every insight — pace, projections and the health '
+        'score all key off it.',
+    label: 'Budget',
+    hint: '0 to turn it off',
+    initial: state.settings.hasBudget
+        ? state.settings.monthlyBudget.round().toString()
+        : '',
+    prefix: '${state.settings.currencySymbol} ',
+    keyboardType: TextInputType.number,
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+  );
+  if (value == null) return;
+  await state.updateSettings(
+    state.settings.copyWith(monthlyBudget: double.tryParse(value) ?? 0),
+  );
+}
+
+/// One preference on a ruled line: its name, and what it is set to.
+class _SettingRow extends StatelessWidget {
+  const _SettingRow({
+    required this.title,
+    this.subtitle,
+    this.value,
+    this.icon = Icons.chevron_right_rounded,
+    this.color,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? value;
+  final IconData icon;
+  final Color? color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    onTap: onTap,
+    padding: EdgeInsets.zero,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 58),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: context.text.titleSmall?.copyWith(color: color),
+                  ),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        subtitle!,
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (value != null) AmountColumn(amount: value!),
+            const SizedBox(width: 8),
+            Icon(
+              icon,
+              size: 20,
+              color: color ?? context.colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The switch that turns bank-alert reading on, and the honest explanation of
@@ -597,7 +503,7 @@ class _SmsCaptureTileState extends State<_SmsCaptureTile> {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.sms_rounded),
+              : null,
           title: const Text('Read bank alerts'),
           subtitle: const Text('Suggest expenses from your bank\'s texts'),
         ),
@@ -641,4 +547,16 @@ class _SmsCaptureTileState extends State<_SmsCaptureTile> {
       ],
     );
   }
+}
+
+/// Segments share the width equally, so a label shrinks before it wraps out of
+/// its pill.
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1));
 }

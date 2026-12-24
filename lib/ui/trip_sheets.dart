@@ -6,7 +6,9 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'widgets/calendar_picker.dart';
+import 'widgets/chips.dart';
 import 'widgets/common.dart';
+import 'widgets/sheets.dart';
 
 // ---------------------------------------------------------------------------
 // People
@@ -42,30 +44,7 @@ class _MembersSheetState extends State<_MembersSheet> {
   bool _saving = false;
 
   Future<void> _addFriendInline() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Add a friend'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name'),
-          onSubmitted: (v) => Navigator.pop(c, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
+    final name = await showAddFriendPrompt(context);
     if (name == null || name.trim().isEmpty || !mounted) return;
     final friend = await AppScope.read(context).addFriend(name);
     if (mounted) setState(() => _picked[friend.id] = TripMemberStatus.going);
@@ -88,10 +67,10 @@ class _MembersSheetState extends State<_MembersSheet> {
     final onTrip = {
       for (final m in trip?.members ?? const <TripMember>[]) m.friendId,
     };
-    final candidates = <(String id, String name, Friend? friend)>[
-      if (!onTrip.contains(kTripSelfId)) (kTripSelfId, 'You', null),
+    final candidates = <(String id, String name)>[
+      if (!onTrip.contains(kTripSelfId)) (kTripSelfId, 'You'),
       for (final f in state.friends)
-        if (!onTrip.contains(f.id)) (f.id, f.name, f),
+        if (!onTrip.contains(f.id)) (f.id, f.name),
     ];
     final insets = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -102,38 +81,15 @@ class _MembersSheetState extends State<_MembersSheet> {
         alignment: Alignment.bottomCenter,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text("Who's coming?", style: context.text.titleLarge),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Tick people, then say if they are in or a maybe.',
-                          style: context.text.bodySmall?.copyWith(
-                            color: context.colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Cancel',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
+            SheetHeader(
+              title: "Who's coming?",
+              description: 'Tick people, then say if they are in or a maybe.',
+              closeTooltip: 'Cancel',
+              onClose: () => Navigator.pop(context),
             ),
-            const Divider(height: 1),
             Expanded(
               child: candidates.isEmpty
                   ? EmptyState(
-                      icon: Icons.groups_rounded,
                       title: 'Everyone is already on it',
                       message: 'Add a new friend to bring someone else along.',
                       action: OutlinedButton.icon(
@@ -146,21 +102,17 @@ class _MembersSheetState extends State<_MembersSheet> {
                       ),
                     )
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                      padding: const EdgeInsets.fromLTRB(8, 4, kGutter, 12),
                       children: [
-                        for (final (id, name, friend) in candidates)
-                          _candidate(id, name, friend),
+                        for (final (id, name) in candidates)
+                          _candidate(id, name),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: ActionChip(
+                            child: AddChip(
+                              label: 'New friend',
                               onPressed: _addFriendInline,
-                              avatar: const Icon(
-                                Icons.person_add_alt_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('New friend'),
                             ),
                           ),
                         ),
@@ -174,45 +126,24 @@ class _MembersSheetState extends State<_MembersSheet> {
     );
   }
 
-  Widget _candidate(String id, String name, Friend? friend) {
+  Widget _candidate(String id, String name) {
     final status = _picked[id];
-    return ListTile(
-      leading: Checkbox(
-        value: status != null,
-        onChanged: (on) => setState(() {
-          if (on ?? false) {
-            _picked[id] = TripMemberStatus.going;
-          } else {
-            _picked.remove(id);
-          }
-        }),
-      ),
-      title: Row(
-        children: [
-          if (friend != null)
-            FriendAvatar(friend: friend, size: 28)
-          else
-            CircleAvatar(
-              radius: 14,
-              backgroundColor: context.colors.primary.withValues(alpha: 0.14),
-              child: Icon(
-                Icons.person_rounded,
-                size: 16,
-                color: context.colors.primary,
-              ),
-            ),
-          const SizedBox(width: 10),
-          Expanded(child: Text(name, style: context.text.bodyLarge)),
-        ],
-      ),
+    void toggle() => setState(() {
+      if (status == null) {
+        _picked[id] = TripMemberStatus.going;
+      } else {
+        _picked.remove(id);
+      }
+    });
+    return LedgerRow(
+      onTap: toggle,
+      leading: Checkbox(value: status != null, onChanged: (_) => toggle()),
+      title: name,
+      titleLines: 2,
       trailing: status == null
           ? null
           : SegmentedButton<TripMemberStatus>(
               showSelectedIcon: false,
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
               segments: [
                 for (final s in TripMemberStatus.values)
                   ButtonSegment(value: s, label: Text(s.label)),
@@ -220,36 +151,21 @@ class _MembersSheetState extends State<_MembersSheet> {
               selected: {status},
               onSelectionChanged: (v) => setState(() => _picked[id] = v.first),
             ),
-      onTap: () => setState(() {
-        if (status == null) {
-          _picked[id] = TripMemberStatus.going;
-        } else {
-          _picked.remove(id);
-        }
-      }),
     );
   }
 
   Widget _footer() {
     final n = _picked.length;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLowest,
-        border: Border(top: BorderSide(color: context.semantic.subtleBorder)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: n == 0 || _saving ? null : _save,
-            icon: const Icon(Icons.group_add_rounded, size: 18),
-            label: Text(
-              n == 0
-                  ? 'Tick someone first'
-                  : 'Add ${pluralize(n, 'person', 'people')}',
-            ),
+    return SheetFooter(
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: n == 0 || _saving ? null : _save,
+          icon: const Icon(Icons.group_add_outlined, size: 18),
+          label: Text(
+            n == 0
+                ? 'Tick someone first'
+                : 'Add ${pluralize(n, 'person', 'people')}',
           ),
         ),
       ),
@@ -359,109 +275,86 @@ class _ContributionSheetState extends State<_ContributionSheet> {
     final state = AppScope.of(context);
     final trip = state.tripById(widget.tripId);
     final symbol = state.settings.currencySymbol;
-    final insets = MediaQuery.viewInsetsOf(context).bottom;
     final members = trip?.members ?? const <TripMember>[];
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: insets),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _isEditing ? 'Edit advance' : 'Advance paid in',
-                style: context.text.headlineSmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Money handed over for the trip. It goes into the pool.',
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 20),
-              _label('From'),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final m in members)
-                    ChoiceChip(
-                      selected: _friendId == m.friendId,
-                      onSelected: (_) => setState(() => _friendId = m.friendId),
-                      label: Text(state.tripMemberName(m.friendId)),
-                      showCheckmark: false,
-                    ),
-                ],
-              ),
-              if (members.isEmpty)
-                Text(
-                  'Add people to the trip first.',
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.semantic.warning,
-                  ),
-                ),
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: _amount,
-                autofocus: _friendId != null,
-                // The target hint below reads the amount live.
-                onChanged: (_) => setState(() {}),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                style: context.text.titleLarge,
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  prefixText: '$symbol ',
-                ),
-                validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
-              ),
-              if (trip?.targetPerHead != null && _friendId != null)
-                _targetHint(trip!),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final picked = await pickAppDate(
-                    context: context,
-                    initial: _date,
-                    first: DateTime(2015),
-                    last: DateTime.now(),
-                  );
-                  if (picked != null) setState(() => _date = picked);
-                },
-                icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                label: Text(context.friendly(_date)),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _note,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Note (optional)',
-                  hintText: 'eSewa, first half',
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(_isEditing ? 'Save changes' : 'Record advance'),
-                ),
-              ),
-            ],
-          ),
+    return FormSheet(
+      formKey: _formKey,
+      title: _isEditing ? 'Edit advance' : 'Advance paid in',
+      description: 'Money handed over for the trip. It goes into the pool.',
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: Text(_isEditing ? 'Save changes' : 'Record advance'),
         ),
       ),
+      children: [
+        const FieldLabel('From'),
+        ChipGroup(
+          children: [
+            for (final m in members)
+              PersonChip.single(
+                name: state.tripMemberName(m.friendId),
+                friend: state.friendById(m.friendId),
+                selected: _friendId == m.friendId,
+                onPicked: () => setState(() => _friendId = m.friendId),
+              ),
+          ],
+        ),
+        if (members.isEmpty)
+          Text(
+            'Add people to the trip first.',
+            style: context.text.bodySmall?.copyWith(
+              color: context.semantic.warning,
+            ),
+          ),
+        const SizedBox(height: 24),
+        TextFormField(
+          controller: _amount,
+          autofocus: _friendId != null,
+          // The target hint below reads the amount live.
+          onChanged: (_) => setState(() {}),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          style: context.text.titleLarge,
+          decoration: InputDecoration(
+            labelText: 'Amount',
+            prefixText: '$symbol ',
+          ),
+          validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
+        ),
+        if (trip?.targetPerHead != null && _friendId != null)
+          _targetHint(trip!),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await pickAppDate(
+                context: context,
+                initial: _date,
+                first: DateTime(2015),
+                last: DateTime.now(),
+              );
+              if (picked != null) setState(() => _date = picked);
+            },
+            icon: const Icon(Icons.calendar_today_outlined, size: 16),
+            label: Text(context.friendly(_date)),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _note,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Note (optional)',
+            hintText: 'eSewa, first half',
+          ),
+        ),
+      ],
     );
   }
 
@@ -503,13 +396,6 @@ class _ContributionSheetState extends State<_ContributionSheet> {
       ),
     );
   }
-
-  Widget _label(String text) => Text(
-    text,
-    style: context.text.labelLarge?.copyWith(
-      color: context.colors.onSurfaceVariant,
-    ),
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -605,131 +491,102 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
     final state = AppScope.of(context);
     final trip = state.tripById(widget.tripId);
     final symbol = state.settings.currencySymbol;
-    final insets = MediaQuery.viewInsetsOf(context).bottom;
     final members = trip?.members ?? const <TripMember>[];
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: insets),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _isEditing ? 'Edit spend' : 'Spent on the trip',
-                style: context.text.headlineSmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'What it went on, and whether the pool or a person paid.',
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _title,
-                autofocus: !_isEditing,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'What for?',
-                  hintText: 'Jeep hire, hotel deposit',
-                ),
-                validator: (v) =>
-                    (v ?? '').trim().isEmpty ? 'Say what it was for' : null,
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                style: context.text.titleLarge,
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  prefixText: '$symbol ',
-                ),
-                validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Paid by',
-                style: context.text.labelLarge?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ChoiceChip(
-                    selected: _paidBy == null,
-                    onSelected: (_) => setState(() => _paidBy = null),
-                    avatar: const Icon(Icons.savings_rounded, size: 16),
-                    label: const Text('The pool'),
-                    showCheckmark: false,
-                  ),
-                  for (final m in members)
-                    ChoiceChip(
-                      selected: _paidBy == m.friendId,
-                      onSelected: (_) => setState(() => _paidBy = m.friendId),
-                      label: Text(state.tripMemberName(m.friendId)),
-                      showCheckmark: false,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _paidBy == null
-                    ? 'Comes out of the advances collected.'
-                    : 'Out of their own pocket — it counts as them putting '
-                          'that much in.',
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final picked = await pickAppDate(
-                    context: context,
-                    initial: _date,
-                    first: DateTime(2015),
-                    last: DateTime(DateTime.now().year + 3),
-                  );
-                  if (picked != null) setState(() => _date = picked);
-                },
-                icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                label: Text(context.friendly(_date)),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _note,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Note (optional)',
-                  hintText: 'Receipt with Sandip',
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(_isEditing ? 'Save changes' : 'Record spend'),
-                ),
-              ),
-            ],
-          ),
+    return FormSheet(
+      formKey: _formKey,
+      title: _isEditing ? 'Edit spend' : 'Spent on the trip',
+      description: 'What it went on, and whether the pool or a person paid.',
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: Text(_isEditing ? 'Save changes' : 'Record spend'),
         ),
       ),
+      children: [
+        TextFormField(
+          controller: _title,
+          autofocus: !_isEditing,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'What for?',
+            hintText: 'Jeep hire, hotel deposit',
+          ),
+          validator: (v) =>
+              (v ?? '').trim().isEmpty ? 'Say what it was for' : null,
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          style: context.text.titleLarge,
+          decoration: InputDecoration(
+            labelText: 'Amount',
+            prefixText: '$symbol ',
+          ),
+          validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
+        ),
+        const SizedBox(height: 18),
+        const FieldLabel('Paid by'),
+        ChipGroup(
+          children: [
+            PickChip(
+              label: 'The pool',
+              icon: Icons.savings_outlined,
+              selected: _paidBy == null,
+              onPicked: () => setState(() => _paidBy = null),
+            ),
+            for (final m in members)
+              PersonChip.single(
+                name: state.tripMemberName(m.friendId),
+                friend: state.friendById(m.friendId),
+                selected: _paidBy == m.friendId,
+                onPicked: () => setState(() => _paidBy = m.friendId),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _paidBy == null
+              ? 'Comes out of the advances collected.'
+              : 'Out of their own pocket — it counts as them putting '
+                    'that much in.',
+          style: context.text.bodySmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await pickAppDate(
+                context: context,
+                initial: _date,
+                first: DateTime(2015),
+                last: DateTime(DateTime.now().year + 3),
+              );
+              if (picked != null) setState(() => _date = picked);
+            },
+            icon: const Icon(Icons.calendar_today_outlined, size: 16),
+            label: Text(context.friendly(_date)),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _note,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Note (optional)',
+            hintText: 'Receipt with Sandip',
+          ),
+        ),
+      ],
     );
   }
 }

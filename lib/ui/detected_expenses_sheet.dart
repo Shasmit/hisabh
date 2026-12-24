@@ -5,7 +5,9 @@ import '../models/models.dart';
 import '../sms/bank_sms.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'widgets/chips.dart';
 import 'widgets/common.dart';
+import 'widgets/sheets.dart';
 
 /// Reviews the spends read out of bank alerts before any of them are recorded.
 ///
@@ -53,50 +55,30 @@ class DetectedExpensesSheet extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'From your bank alerts',
-                          style: context.text.headlineSmall,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          pending.isEmpty
-                              ? 'Nothing waiting'
-                              : '${pluralize(pending.length, 'spend')} found, '
-                                    'none recorded yet',
-                          style: context.text.bodySmall?.copyWith(
-                            color: context.colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
+            SheetHeader(
+              title: 'From your bank alerts',
+              description: pending.isEmpty
+                  ? 'Nothing waiting'
+                  : '${pluralize(pending.length, 'spend')} found, none '
+                        'recorded yet',
+              closeTooltip: 'Close',
+              onClose: () => Navigator.pop(context),
             ),
             Expanded(
               child: pending.isEmpty
                   ? const EmptyState(
-                      icon: Icons.sms_rounded,
                       title: 'All caught up',
                       message:
                           'New bank alerts will show up here the next time you '
                           'open the app.',
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(
+                        kGutter,
+                        0,
+                        kGutter,
+                        12,
+                      ),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       // The sheet shrinks out from under the keyboard, which
@@ -125,60 +107,41 @@ class DetectedExpensesSheet extends StatelessWidget {
   }
 
   Widget _footer(BuildContext context, AppState state) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLowest,
-        border: Border(top: BorderSide(color: context.semantic.subtleBorder)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () async {
-                  final count = state.smsPending.length;
-                  await state.dismissAllDetected();
-                  if (!context.mounted) return;
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Dismissed ${pluralize(count, 'suggestion')}',
-                      ),
-                    ),
-                  );
-                },
-                child: const Text('Dismiss all'),
+    return SheetFooter(
+      child: FooterPair(
+        first: OutlinedButton(
+          onPressed: () async {
+            final count = state.smsPending.length;
+            await state.dismissAllDetected();
+            if (!context.mounted) return;
+            Navigator.pop(context);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Dismissed ${pluralize(count, 'suggestion')}'),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () async {
-                  final all = state.smsPending;
-                  final dupes = all.where(state.looksAlreadyRecorded).length;
-                  if (dupes > 0 && !await _confirmDuplicates(context, dupes)) {
-                    return;
-                  }
-                  final count = all.length;
-                  for (final t in [...all]) {
-                    await state.acceptDetected(t);
-                  }
-                  if (!context.mounted) return;
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Added ${pluralize(count, 'expense')}'),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.done_all_rounded, size: 18),
-                label: const Text('Add all'),
-              ),
-            ),
-          ],
+            );
+          },
+          child: const Text('Dismiss all'),
+        ),
+        second: FilledButton.icon(
+          onPressed: () async {
+            final all = state.smsPending;
+            final dupes = all.where(state.looksAlreadyRecorded).length;
+            if (dupes > 0 && !await _confirmDuplicates(context, dupes)) {
+              return;
+            }
+            final count = all.length;
+            for (final t in [...all]) {
+              await state.acceptDetected(t);
+            }
+            if (!context.mounted) return;
+            Navigator.pop(context);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Added ${pluralize(count, 'expense')}')),
+            );
+          },
+          icon: const Icon(Icons.done_all_rounded, size: 18),
+          label: const Text('Add all'),
         ),
       ),
     );
@@ -190,12 +153,11 @@ class DetectedExpensesSheet extends StatelessWidget {
 Future<bool> _confirmDuplicates(BuildContext context, int dupes) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Some may be duplicates'),
-      content: Text(
-        '$dupes of these match an expense you already have on the same day. '
-        'Adding them all will record them twice.',
-      ),
+    builder: (c) => StatementDialog(
+      title: 'Some may be duplicates',
+      description:
+          '$dupes of these match an expense you already have on the same day. '
+          'Adding them all will record them twice.',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c, false),
@@ -232,6 +194,14 @@ class _DetectedCardState extends State<_DetectedCard> {
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   late ExpenseCategory _category = widget.transaction.category;
+
+  /// The suggested category leads, so what is picked is in view without
+  /// scrolling the row. Fixed from there on: chips do not move when tapped.
+  late final List<ExpenseCategory> _categories = [
+    widget.transaction.category,
+    for (final c in ExpenseCategory.values)
+      if (c != widget.transaction.category) c,
+  ];
   bool _showRaw = false;
 
   @override
@@ -281,122 +251,103 @@ class _DetectedCardState extends State<_DetectedCard> {
   @override
   Widget build(BuildContext context) {
     final t = widget.transaction;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CategoryAvatar(category: _category),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      MoneyText(t.amount, style: context.text.titleLarge),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${context.fullDate(t.date)} · ${formatTime(t.date)}'
-                        '${t.account.isEmpty ? '' : ' · ${t.account}'}',
-                        style: context.text.bodySmall?.copyWith(
-                          color: context.colors.onSurfaceVariant,
-                        ),
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.money(t.amount),
+                      style: context.text.headlineMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${context.fullDate(t.date)} · ${formatTime(t.date)}'
+                      '${t.account.isEmpty ? '' : ' · ${t.account}'}',
+                      style: context.text.labelSmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: _showRaw ? 'Hide the message' : 'Show the message',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _showRaw = !_showRaw),
-                  icon: Icon(
-                    _showRaw
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    size: 20,
-                  ),
+              ),
+              IconButton(
+                tooltip: _showRaw ? 'Hide the message' : 'Show the message',
+                onPressed: () => setState(() => _showRaw = !_showRaw),
+                icon: Icon(
+                  _showRaw
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 20,
                 ),
+              ),
+            ],
+          ),
+          if (widget.state.looksAlreadyRecorded(t)) ...[
+            const SizedBox(height: 10),
+            NoteLine(
+              'You already have an expense for this amount on this day — '
+              'check before adding it again.',
+              icon: Icons.info_outline_rounded,
+              color: context.semantic.warning,
+            ),
+          ],
+          if (_showRaw) ...[
+            const SizedBox(height: 10),
+            Text(
+              t.raw,
+              style: context.text.labelSmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            key: _titleKey,
+            controller: _title,
+            focusNode: _titleFocus,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _titleFocus.unfocus(),
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'What was it for?'),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(20) + 28,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              // Runs on into the page margin instead of stopping dead at it.
+              clipBehavior: Clip.none,
+              children: [
+                for (final cat in _categories)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: PickChip.category(
+                      cat,
+                      selected: _category == cat,
+                      onPicked: () => setState(() => _category = cat),
+                    ),
+                  ),
               ],
             ),
-            if (widget.state.looksAlreadyRecorded(t)) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: context.semantic.warning,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'You already have an expense for this amount on this '
-                      'day — check before adding it again.',
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.semantic.warning,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            if (_showRaw) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: context.colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(t.raw, style: context.text.bodySmall),
-              ),
-            ],
-            const SizedBox(height: 12),
-            TextField(
-              key: _titleKey,
-              controller: _title,
-              focusNode: _titleFocus,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _titleFocus.unfocus(),
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'What was it for?',
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final cat in ExpenseCategory.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        selected: _category == cat,
-                        onSelected: (_) => setState(() => _category = cat),
-                        avatar: Icon(cat.icon, size: 15, color: cat.color),
-                        label: Text(cat.label),
-                        selectedColor: cat.color.withValues(alpha: 0.16),
-                        showCheckmark: false,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
               children: [
                 TextButton(
                   onPressed: () => widget.state.dismissDetected(t),
                   child: const Text('Not an expense'),
                 ),
-                const Spacer(),
                 FilledButton.icon(
                   onPressed: () => widget.state.acceptDetected(
                     t,
@@ -408,8 +359,8 @@ class _DetectedCardState extends State<_DetectedCard> {
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

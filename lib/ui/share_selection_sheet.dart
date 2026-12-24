@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'widgets/common.dart';
+import 'widgets/sheets.dart';
 
 /// Picks which friends go on a shared image.
 ///
@@ -65,10 +66,10 @@ class _ShareSelectionSheetState extends State<_ShareSelectionSheet> {
         child: Column(
           children: [
             _header(),
-            const Divider(height: 1),
+            if (widget.balances.length > 1) _selectAll(),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(vertical: 4),
                 itemCount: widget.balances.length,
                 itemBuilder: (context, i) => _row(widget.balances[i]),
               ),
@@ -80,163 +81,101 @@ class _ShareSelectionSheetState extends State<_ShareSelectionSheet> {
     );
   }
 
-  Widget _header() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 8, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Who goes on the image?', style: context.text.titleLarge),
-                const SizedBox(height: 2),
-                Text(
-                  _picked.isEmpty
-                      ? 'Nobody picked yet'
-                      : '${pluralize(_picked.length, 'person', 'people')} '
-                            'picked',
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (widget.balances.length > 1)
-            TextButton(
-              onPressed: () => setState(() {
-                if (_allPicked) {
-                  _picked.clear();
-                } else {
-                  _picked.addAll(widget.balances.map((b) => b.friend.id));
-                }
-              }),
-              child: Text(_allPicked ? 'Clear' : 'Select all'),
-            ),
-          IconButton(
-            tooltip: 'Cancel',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ],
+  Widget _header() => SheetHeader(
+    title: 'Who goes on the image?',
+    description: _picked.isEmpty
+        ? 'Nobody picked yet'
+        : '${pluralize(_picked.length, 'person', 'people')} picked',
+    closeTooltip: 'Cancel',
+    onClose: () => Navigator.pop(context),
+  );
+
+  Widget _selectAll() => Align(
+    alignment: Alignment.centerRight,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(kGutter, 4, 10, 0),
+      child: TextButton(
+        onPressed: () => setState(() {
+          if (_allPicked) {
+            _picked.clear();
+          } else {
+            _picked.addAll(widget.balances.map((b) => b.friend.id));
+          }
+        }),
+        child: Text(_allPicked ? 'Clear' : 'Select all'),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _row(FriendBalance balance) {
-    final s = context.semantic;
-    final color = balance.isSettled
-        ? context.colors.onSurfaceVariant
-        : balance.owesMe
-        ? s.positive
-        : s.negative;
-
-    return CheckboxListTile(
-      value: _picked.contains(balance.friend.id),
-      onChanged: (on) => setState(() {
-        if (on ?? false) {
-          _picked.add(balance.friend.id);
-        } else {
-          _picked.remove(balance.friend.id);
-        }
-      }),
-      controlAffinity: ListTileControlAffinity.leading,
-      secondary: Text(
-        balance.isSettled ? context.money(0) : context.money(balance.net.abs()),
-        style: context.text.titleSmall?.copyWith(color: color).numeric,
-      ),
-      title: Row(
-        children: [
-          FriendAvatar(friend: balance.friend, size: 28),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(balance.friend.name, style: context.text.bodyLarge),
-          ),
-        ],
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(left: 38),
-        child: Text(
-          balance.isSettled
-              ? 'settled'
-              : balance.owesMe
-              ? 'coming back'
-              : 'to return',
-          style: context.text.labelSmall?.copyWith(color: color),
-        ),
+    final on = _picked.contains(balance.friend.id);
+    void toggle() => setState(() {
+      if (on) {
+        _picked.remove(balance.friend.id);
+      } else {
+        _picked.add(balance.friend.id);
+      }
+    });
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, kGutter, 0),
+      child: LedgerRow(
+        onTap: toggle,
+        leading: Checkbox(value: on, onChanged: (_) => toggle()),
+        title: balance.friend.name,
+        amount: context.money(balance.isSettled ? 0 : balance.net.abs()),
+        amountColor: balance.color(context),
+        amountNote: balance.word,
+        amountNoteColor: balance.color(context),
       ),
     );
   }
 
   Widget _footer() {
     final empty = _picked.isEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLowest,
-        border: Border(top: BorderSide(color: context.semantic.subtleBorder)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The totals for the picked few, not for everyone — the number on
-            // the button should be the number that lands on the image.
-            if (!empty) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: _total(
-                      'Coming back',
-                      _comingBack,
-                      context.semantic.positive,
-                    ),
+    return SheetFooter(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // The totals for the picked few, not for everyone — the number on
+          // the button should be the number that lands on the image.
+          if (!empty) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: StatTile(
+                    label: 'Coming back',
+                    value: context.money(_comingBack),
+                    color: context.semantic.positive,
                   ),
-                  Expanded(
-                    child: _total(
-                      'To return',
-                      _toReturn,
-                      context.semantic.negative,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-            ],
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: empty ? null : () => Navigator.pop(context, _chosen),
-                icon: const Icon(Icons.image_rounded, size: 18),
-                label: Text(
-                  empty
-                      ? 'Pick at least one'
-                      : 'Preview image of '
-                            '${pluralize(_picked.length, 'person', 'people')}',
                 ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: StatTile(
+                    label: 'To return',
+                    value: context.money(_toReturn),
+                    color: context.semantic.negative,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: empty ? null : () => Navigator.pop(context, _chosen),
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: Text(
+                empty
+                    ? 'Pick at least one'
+                    : 'Preview image of '
+                          '${pluralize(_picked.length, 'person', 'people')}',
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-
-  Widget _total(String label, double value, Color color) => Column(
-    children: [
-      Text(
-        label,
-        style: context.text.labelSmall?.copyWith(
-          color: context.colors.onSurfaceVariant,
-        ),
-      ),
-      const SizedBox(height: 2),
-      Text(
-        context.money(value),
-        style: context.text.titleSmall?.copyWith(color: color).numeric,
-      ),
-    ],
-  );
 }

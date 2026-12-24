@@ -129,11 +129,14 @@ extension CalendarContext on BuildContext {
   String friendly(DateTime d) => friendlyDate(d, calendar);
 }
 
-/// Applies the numeric face to a style. Use on amounts, never on prose.
+/// Applies the numeric face to a style. Use on ledger amounts, never on prose.
+/// Large figures stay on the display face the text theme already gives them.
 extension NumericTextStyle on TextStyle {
   TextStyle get numeric => copyWith(
     fontFamily: AppTheme.numericFontFamily,
     fontFamilyFallback: AppTheme.fontFamilyFallback,
+    letterSpacing: -0.2,
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
 }
 

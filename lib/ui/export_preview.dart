@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../export/export_service.dart';
 import '../theme/app_theme.dart';
 import 'widgets/share_cards.dart';
+import 'widgets/sheets.dart';
 
 /// Shows the card exactly as it will be exported, with room to add a line of
 /// your own and a picture before you send it.
@@ -108,26 +109,22 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
     // Dismiss the keyboard first: the picker takes over the screen anyway, and
     // coming back to a raised keyboard over the preview is disorienting.
     FocusScope.of(context).unfocus();
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Choose from photos'),
-              subtitle: const Text('A saved payment QR, say'),
-              onTap: () => Navigator.pop(c, ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_rounded),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(c, ImageSource.camera),
-            ),
-          ],
+    final source = await showOptionsSheet<ImageSource>(
+      context,
+      title: 'Add an image',
+      options: const [
+        SheetOption(
+          value: ImageSource.gallery,
+          icon: Icons.photo_library_outlined,
+          title: 'Choose from photos',
+          subtitle: 'A saved payment QR, say',
         ),
-      ),
+        SheetOption(
+          value: ImageSource.camera,
+          icon: Icons.photo_camera_outlined,
+          title: 'Take a photo',
+        ),
+      ],
     );
     if (source != null) await _pickImage(source);
   }
@@ -181,22 +178,15 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: DecoratedBox(
+              // Drawn over the card's edge and outside the captured boundary,
+              // so the outline is on this screen only.
+              position: DecorationPosition.foreground,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.16),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+                border: Border.all(color: context.statement.strongLine),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: RepaintBoundary(
-                  key: _boundary,
-                  child: widget.cardBuilder(_extras),
-                ),
+              child: RepaintBoundary(
+                key: _boundary,
+                child: widget.cardBuilder(_extras),
               ),
             ),
           ),
@@ -210,10 +200,10 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
     return Container(
       decoration: BoxDecoration(
         color: context.colors.surface,
-        border: Border(top: BorderSide(color: context.semantic.subtleBorder)),
+        border: Border(top: BorderSide(color: context.statement.strongLine)),
       ),
       child: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        minimum: const EdgeInsets.fromLTRB(20, 12, 20, 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -221,7 +211,7 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                IconButton.filledTonal(
+                IconButton.outlined(
                   tooltip: _image == null ? 'Add an image' : 'Replace image',
                   onPressed: _picking || _busy ? null : _chooseSource,
                   icon: _picking
@@ -230,7 +220,7 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.add_photo_alternate_rounded),
+                      : const Icon(Icons.add_photo_alternate_outlined),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -241,20 +231,7 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
                     maxLines: 3,
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: widget.noteHint,
-                      isDense: true,
-                      filled: true,
-                      fillColor: context.colors.surfaceContainerHighest,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                    ),
+                    decoration: InputDecoration(hintText: widget.noteHint),
                   ),
                 ),
               ],
@@ -286,7 +263,7 @@ class _ExportPreviewPageState extends State<_ExportPreviewPage> {
       child: Row(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
             child: Image.memory(
               _image!,
               width: 40,

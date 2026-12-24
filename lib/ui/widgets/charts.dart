@@ -3,147 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import '../../utils/formatters.dart';
-
-/// One slice of the donut.
-class DonutSlice {
-  const DonutSlice({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final double value;
-  final Color color;
-}
-
-/// A ring chart with a caption in the hole. Drawn by hand so the app carries
-/// no charting dependency and the styling matches the rest of the UI exactly.
-class DonutChart extends StatelessWidget {
-  const DonutChart({
-    super.key,
-    required this.slices,
-    this.size = 168,
-    this.thickness = 22,
-    this.centerTop,
-    this.centerBottom,
-    this.progress = 1,
-  });
-
-  final List<DonutSlice> slices;
-  final double size;
-  final double thickness;
-  final String? centerTop;
-  final String? centerBottom;
-
-  /// 0-1 reveal, for the entry animation.
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = slices.fold<double>(0, (s, e) => s + e.value);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _DonutPainter(
-          slices: total <= 0
-              ? [
-                  DonutSlice(
-                    label: 'Empty',
-                    value: 1,
-                    color: context.semantic.subtleBorder,
-                  ),
-                ]
-              : slices,
-          thickness: thickness,
-          progress: progress,
-          trackColor: context.semantic.subtleBorder.withValues(alpha: 0.4),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (centerTop != null)
-                Text(
-                  centerTop!,
-                  style: context.text.labelMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              if (centerBottom != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    centerBottom!,
-                    style: context.text.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700)
-                        .numeric,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DonutPainter extends CustomPainter {
-  _DonutPainter({
-    required this.slices,
-    required this.thickness,
-    required this.progress,
-    required this.trackColor,
-  });
-
-  final List<DonutSlice> slices;
-  final double thickness;
-  final double progress;
-  final Color trackColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final center = rect.center;
-    final radius = (math.min(size.width, size.height) - thickness) / 2;
-    final total = slices.fold<double>(0, (s, e) => s + e.value);
-    if (total <= 0) return;
-
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = thickness
-      ..color = trackColor;
-    canvas.drawCircle(center, radius, track);
-
-    const gap = 0.018;
-    var start = -math.pi / 2;
-    for (final slice in slices) {
-      final sweep = (slice.value / total) * math.pi * 2 * progress;
-      if (sweep <= 0) continue;
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = thickness
-        ..strokeCap = slices.length == 1 ? StrokeCap.butt : StrokeCap.round
-        ..color = slice.color;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        start + gap,
-        math.max(sweep - gap * 2, 0.001),
-        false,
-        paint,
-      );
-      start += sweep;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DonutPainter old) =>
-      old.progress != progress ||
-      old.slices != slices ||
-      old.thickness != thickness;
-}
+import 'statement.dart';
 
 /// One column in the bar chart.
 class BarDatum {
@@ -158,12 +18,14 @@ class BarDatum {
   final bool highlight;
 }
 
-/// A compact column chart with an optional dashed average line.
+/// Square-ended columns on thin gridlines, with the scale at the right.
+/// Drawn by hand so the app carries no charting dependency.
 class BarTrendChart extends StatelessWidget {
   const BarTrendChart({
     super.key,
     required this.data,
-    this.height = 150,
+    required this.axisLabel,
+    this.height = 170,
     this.averageLine = true,
     this.labelEvery = 1,
     this.progress = 1,
@@ -171,132 +33,149 @@ class BarTrendChart extends StatelessWidget {
   });
 
   final List<BarDatum> data;
+
+  /// The plot's height, excluding the labels under it.
   final double height;
   final bool averageLine;
 
-  /// Draw every Nth label, so 30-day charts stay readable.
+  /// Draw every Nth label, so 30-day charts stay readable. Counted back from
+  /// the last column, which is the one people look for.
   final int labelEvery;
+
+  /// 0-1 reveal, for the entry animation.
   final double progress;
+  final String Function(double) axisLabel;
   final String Function(double)? valueFormatter;
+
+  /// The round step that covers [max] in about four gridlines.
+  static double stepFor(double max) {
+    if (max <= 0) return 1;
+    final raw = max / 4;
+    final magnitude = math
+        .pow(10, (math.log(raw) / math.ln10).floor())
+        .toDouble();
+    for (final m in const [1.0, 2.0, 2.5, 5.0, 10.0]) {
+      // Whole units only: a gridline at Rs 0.25 helps nobody.
+      if (magnitude * m >= raw) return math.max(1, magnitude * m);
+    }
+    return magnitude * 10;
+  }
 
   @override
   Widget build(BuildContext context) {
     if (data.isEmpty) return SizedBox(height: height);
     final max = data.fold<double>(0, (m, d) => math.max(m, d.value));
     final avg = data.fold<double>(0, (s, d) => s + d.value) / data.length;
-    final scheme = context.colors;
+    final step = stepFor(max);
+    final steps = max <= 0 ? 4 : (max / step).ceil();
+    final top = step * steps;
+    final scaler = displayScaler(context);
+    final axisWidth = scaler.scale(44);
+    final tick = context.text.labelSmall?.copyWith(
+      fontSize: 11,
+      color: context.colors.onSurfaceVariant,
+    );
+    final style = context.statement;
 
-    return SizedBox(
-      height: height,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final slotWidth = constraints.maxWidth / data.length;
-          final barWidth = math.min(22.0, math.max(4.0, slotWidth - 8));
-          return Stack(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slot = (constraints.maxWidth - axisWidth) / data.length;
+        final barWidth = math.min(34.0, slot * 0.66);
+        return SizedBox(
+          height: height + scaler.scale(28),
+          child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              if (averageLine && avg > 0 && max > 0)
+              for (var i = 0; i <= steps; i++) ...[
                 Positioned(
                   left: 0,
-                  right: 0,
-                  bottom: 22 + (height - 22) * (avg / max) - 1,
-                  child: CustomPaint(
-                    painter: _DashedLinePainter(
-                      color: context.semantic.subtleBorder,
-                    ),
-                    size: const Size(double.infinity, 1),
+                  right: axisWidth,
+                  top: height - height * i / steps,
+                  child: Container(
+                    height: 1,
+                    color: i == 0 ? style.rule : context.semantic.subtleBorder,
                   ),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < data.length; i++)
-                    Expanded(
-                      child: _Bar(
-                        datum: data[i],
-                        max: max,
-                        width: barWidth,
-                        progress: progress,
-                        showLabel: i % labelEvery == 0 || i == data.length - 1,
-                        color: data[i].highlight
-                            ? scheme.primary
-                            : scheme.primary.withValues(alpha: 0.32),
-                        tooltip: valueFormatter?.call(data[i].value),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar({
-    required this.datum,
-    required this.max,
-    required this.width,
-    required this.progress,
-    required this.showLabel,
-    required this.color,
-    this.tooltip,
-  });
-
-  final BarDatum datum;
-  final double max;
-  final double width;
-  final double progress;
-  final bool showLabel;
-  final Color color;
-  final String? tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final fraction = max <= 0 ? 0.0 : (datum.value / max) * progress;
-    final bar = Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Expanded(
-          child: FractionallySizedBox(
-            alignment: Alignment.bottomCenter,
-            heightFactor: fraction.clamp(0.0, 1.0) == 0
-                ? 0.012
-                : fraction.clamp(0.012, 1.0),
-            child: Container(
-              width: width,
-              decoration: BoxDecoration(
-                color: datum.value == 0 ? context.semantic.subtleBorder : color,
-                borderRadius: BorderRadius.circular(width / 2.4),
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 22,
-          child: showLabel
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    datum.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: context.text.labelSmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                      fontSize: 10,
+                if (max > 0)
+                  Positioned(
+                    right: 0,
+                    top: height - height * i / steps - scaler.scale(8),
+                    child: Text(
+                      axisLabel(step * i),
+                      textScaler: scaler,
+                      style: tick,
                     ),
                   ),
-                )
-              : null,
-        ),
-      ],
+              ],
+              for (var i = 0; i < data.length; i++) ...[
+                Positioned(
+                  left: slot * i,
+                  width: slot,
+                  top: 0,
+                  height: height,
+                  child: _column(context, data[i], top, barWidth),
+                ),
+                if ((data.length - 1 - i) % labelEvery == 0)
+                  Positioned(
+                    left: slot * i - 20,
+                    width: slot + 40,
+                    top: height + 8,
+                    child: Text(
+                      data[i].label,
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      textScaler: scaler,
+                      style: data[i].highlight
+                          ? tick?.copyWith(color: context.colors.onSurface)
+                          : tick,
+                    ),
+                  ),
+              ],
+              if (averageLine && avg > 0)
+                Positioned(
+                  left: 0,
+                  right: axisWidth,
+                  top: height - height * avg / top,
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _DashedLinePainter(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                      size: const Size(double.infinity, 1),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
-    if (tooltip == null) return bar;
+  }
+
+  Widget _column(
+    BuildContext context,
+    BarDatum datum,
+    double top,
+    double width,
+  ) {
+    final fraction = (datum.value / top * progress).clamp(0.0, 1.0);
+    final bar = Align(
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        width: width,
+        // Something was spent, so something shows, however small.
+        height: datum.value <= 0 ? 0 : math.max(2, height * fraction),
+        color: datum.highlight
+            ? context.statement.barPeak
+            : context.statement.bar,
+      ),
+    );
+    final value = valueFormatter?.call(datum.value);
+    if (value == null) return bar;
     return Tooltip(
-      message: '${datum.label} · $tooltip',
-      waitDuration: const Duration(milliseconds: 300),
-      child: bar,
+      message: '${datum.label} · $value',
+      triggerMode: TooltipTriggerMode.tap,
+      child: ColoredBox(color: Colors.transparent, child: bar),
     );
   }
 }
@@ -311,12 +190,14 @@ class _DashedLinePainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..strokeWidth = 1;
-    const dash = 5.0;
+    const dash = 4.0;
     const gap = 4.0;
-    var x = 0.0;
-    while (x < size.width) {
-      canvas.drawLine(Offset(x, 0), Offset(x + dash, 0), paint);
-      x += dash + gap;
+    for (var x = 0.0; x < size.width; x += dash + gap) {
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(math.min(x + dash, size.width), 0),
+        paint,
+      );
     }
   }
 
@@ -324,141 +205,190 @@ class _DashedLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _DashedLinePainter old) => old.color != color;
 }
 
-/// A thin horizontal meter used for category breakdowns and score parts.
-class MeterBar extends StatelessWidget {
-  const MeterBar({
-    super.key,
-    required this.fraction,
-    required this.color,
-    this.height = 8,
-    this.background,
-  });
-
-  final double fraction;
-  final Color color;
-  final double height;
-  final Color? background;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(height),
-      child: LinearProgressIndicator(
-        value: fraction.clamp(0, 1),
-        minHeight: height,
-        backgroundColor:
-            background ?? context.semantic.subtleBorder.withValues(alpha: 0.6),
-        valueColor: AlwaysStoppedAnimation(color),
-      ),
-    );
-  }
-}
-
-/// The semicircular gauge on the Insights tab.
-class ScoreGauge extends StatelessWidget {
-  const ScoreGauge({
+/// The money-health score: one large number, a word for it, and where it falls
+/// on a plain 0–100 ruler. Works on the dark header and on the canvas.
+class HealthScale extends StatelessWidget {
+  const HealthScale({
     super.key,
     required this.value,
     required this.label,
-    required this.color,
     this.progress = 1,
-    this.size = 190,
+    this.size = 76,
   });
 
   final int value;
   final String label;
-  final Color color;
   final double progress;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size * 0.62,
-      child: CustomPaint(
-        painter: _GaugePainter(
-          fraction: (value / 100) * progress,
-          color: color,
-          track: context.semantic.subtleBorder,
-        ),
-        child: Padding(
-          padding: EdgeInsets.only(top: size * 0.18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    final s = context.semantic;
+    final color = switch (value) {
+      >= 70 => s.positive,
+      >= 50 => s.warning,
+      _ => s.negative,
+    };
+    final scaler = displayScaler(context);
+    final tick = context.text.labelSmall?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    return Semantics(
+      label: 'Money health $value out of 100, $label',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 '$value',
-                style: context.text.displaySmall
-                    ?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                      height: 1,
-                    )
-                    .numeric,
+                textScaler: scaler,
+                style: context.text.displayLarge?.copyWith(
+                  fontSize: size,
+                  letterSpacing: size * -0.06,
+                  height: 1,
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: context.text.labelLarge?.copyWith(
-                  color: context.colors.onSurfaceVariant,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: size * 0.1),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StatusTag(label, color: color),
+                      const SizedBox(height: 3),
+                      Text(
+                        'out of 100',
+                        style: context.statement.caption.copyWith(fontSize: 18),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 18),
+          CustomPaint(
+            size: const Size(double.infinity, 22),
+            painter: _RulerPainter(
+              fraction: (value / 100 * progress).clamp(0.0, 1.0),
+              ink: context.colors.onSurface,
+              line: context.statement.strongLine,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final n in const ['0', '50', '100'])
+                Text(n, textScaler: scaler, style: tick),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RulerPainter extends CustomPainter {
+  _RulerPainter({
+    required this.fraction,
+    required this.ink,
+    required this.line,
+  });
+
+  final double fraction;
+  final Color ink;
+  final Color line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final base = size.height - 0.5;
+    final thin = Paint()
+      ..color = line
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, base), Offset(size.width, base), thin);
+    for (var i = 0; i <= 10; i++) {
+      final x = (size.width - 1) * i / 10 + 0.5;
+      canvas.drawLine(
+        Offset(x, base),
+        Offset(x, base - (i % 5 == 0 ? 11 : 6)),
+        thin,
+      );
+    }
+    final mark = Paint()..color = ink;
+    final x = size.width * fraction;
+    canvas.drawRect(Rect.fromLTRB(0, base - 2.5, x, base + 0.5), mark);
+    canvas.drawRect(
+      Rect.fromLTRB(
+        (x - 1).clamp(0, size.width - 2),
+        0,
+        (x + 1).clamp(2, size.width),
+        base,
+      ),
+      mark,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RulerPainter old) =>
+      old.fraction != fraction || old.ink != ink || old.line != line;
+}
+
+/// Shares of a whole as one flat strip. The list under it names them.
+class ShareStrip extends StatelessWidget {
+  const ShareStrip({super.key, required this.parts, this.height = 34});
+
+  final List<({Color color, double value})> parts;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = parts.fold<double>(0, (s, p) => s + p.value);
+    if (total <= 0) return SizedBox(height: height);
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: height,
+        child: Row(
+          children: [
+            for (final p in parts)
+              if (p.value > 0)
+                Expanded(
+                  // Flex is whole numbers; a sliver still gets one.
+                  flex: math.max(1, (p.value / total * 1000).round()),
+                  child: ColoredBox(
+                    color: p.color,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _GaugePainter extends CustomPainter {
-  _GaugePainter({
-    required this.fraction,
-    required this.color,
-    required this.track,
-  });
+/// How much of something, as a thin square-ended line.
+class MeterBar extends StatelessWidget {
+  const MeterBar({super.key, required this.fraction, required this.color});
 
   final double fraction;
   final Color color;
-  final Color track;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 14.0;
-    final radius = (size.width - stroke) / 2;
-    final center = Offset(size.width / 2, size.height - stroke / 2);
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    canvas.drawArc(
-      rect,
-      math.pi,
-      math.pi,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round
-        ..color = track,
-    );
-    canvas.drawArc(
-      rect,
-      math.pi,
-      math.pi * fraction.clamp(0, 1),
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round
-        ..shader = SweepGradient(
-          startAngle: math.pi,
-          endAngle: math.pi * 2,
-          colors: [color.withValues(alpha: 0.55), color],
-        ).createShader(rect),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _GaugePainter old) =>
-      old.fraction != fraction || old.color != color;
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: LinearProgressIndicator(
+      value: fraction.clamp(0, 1),
+      minHeight: 3,
+      borderRadius: BorderRadius.zero,
+      backgroundColor: context.semantic.subtleBorder,
+      valueColor: AlwaysStoppedAnimation(color),
+      // The Material 3 bar otherwise adds a dot and a gap of its own.
+      stopIndicatorColor: Colors.transparent,
+      trackGap: 0,
+    ),
+  );
 }

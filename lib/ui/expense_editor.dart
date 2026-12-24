@@ -6,7 +6,9 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'widgets/calendar_picker.dart';
+import 'widgets/chips.dart';
 import 'widgets/common.dart';
+import 'widgets/sheets.dart';
 
 /// Opens the add/edit expense sheet. Returns true if something was saved.
 Future<bool?> showExpenseEditor(BuildContext context, {Expense? existing}) {
@@ -89,7 +91,11 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
 
   double get _splitTotal => _splits.values.fold(0, (s, v) => s + v);
 
-  double get _myShare => (_amountValue - _splitTotal).clamp(0, double.infinity);
+  /// Negative once the shares add up to more than the bill.
+  double get _myShare => _amountValue - _splitTotal;
+
+  /// Rounded shares can overshoot by a paisa without anyone being wrong.
+  bool get _overBill => _myShare < -0.01;
 
   void _onAmountChanged() {
     if (_equalSplit && _splits.isNotEmpty) _recomputeEqualShares();
@@ -144,30 +150,7 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
   }
 
   Future<void> _addFriendInline() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add a friend'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name'),
-          onSubmitted: (v) => Navigator.pop(dialogContext, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
+    final name = await showAddFriendPrompt(context);
     if (name == null || name.trim().isEmpty || !mounted) return;
     final friend = await AppScope.read(context).addFriend(name);
     if (!mounted) return;
@@ -234,13 +217,30 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
           key: _formKey,
           child: Column(
             children: [
-              _header(),
+              // Pinned above the scrolling form rather than sitting in it: a
+              // cancel you have to scroll back up to find is not much of one.
+              SheetHeader(
+                title: _isEdit ? 'Edit expense' : 'New expense',
+                description: _isEdit
+                    ? 'Shares on the friends khata follow the change.'
+                    : 'What you paid, and who shares it.',
+                closeTooltip: 'Cancel',
+                // Closing mid-save would pop the route out from under _save,
+                // which pops it itself once the write lands.
+                onClose: _saving ? null : () => Navigator.pop(context),
+              ),
               Expanded(
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  padding: const EdgeInsets.fromLTRB(kGutter, 24, kGutter, 24),
                   children: [
-                    _amountField(symbol),
+                    AmountField(
+                      controller: _amount,
+                      symbol: symbol,
+                      autofocus: !_isEdit,
+                      validator: (_) =>
+                          _amountValue <= 0 ? 'Enter an amount' : null,
+                    ),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _title,
@@ -248,27 +248,32 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
                       decoration: const InputDecoration(
                         labelText: 'What was it for?',
                         hintText: 'Lunch at Bhatbhateni',
-                        prefixIcon: Icon(Icons.edit_note_rounded),
                       ),
                       validator: (v) => (v == null || v.trim().isEmpty)
                           ? 'Give it a name'
                           : null,
                     ),
-                    const SizedBox(height: 22),
-                    _label('Category'),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 26),
+                    const FieldLabel('Category'),
                     _categoryPicker(),
-                    const SizedBox(height: 22),
-                    _label('When'),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 26),
+                    const FieldLabel('When'),
                     _datePicker(),
-                    const SizedBox(height: 22),
-                    _label('Paid with'),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 26),
+                    FieldLabel(
+                      'Paid with',
+                      action: Text(
+                        _method.label,
+                        style: context.text.labelMedium?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     _methodPicker(),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 26),
                     _splitSection(state, symbol),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 26),
                     TextFormField(
                       controller: _note,
                       maxLines: 2,
@@ -289,112 +294,14 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
     );
   }
 
-  /// Title and the way out. Pinned above the scrolling form rather than sitting
-  /// in it: a cancel you have to scroll back up to find is not much of one.
-  Widget _header() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 8, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              _isEdit ? 'Edit expense' : 'New expense',
-              style: context.text.headlineSmall,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Cancel',
-            // Closing mid-save would pop the route out from under _save, which
-            // pops it itself once the write lands.
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _label(String text) => Text(
-    text,
-    style: context.text.labelLarge?.copyWith(
-      color: context.colors.onSurfaceVariant,
-    ),
-  );
-
-  Widget _amountField(String symbol) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: context.colors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: context.colors.primary.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            symbol,
-            style: context.text.headlineSmall?.copyWith(
-              color: context.colors.primary,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextFormField(
-              controller: _amount,
-              autofocus: !_isEdit,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-              ],
-              style: context.text.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-              decoration: const InputDecoration(
-                hintText: '0',
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                isDense: true,
-              ),
-              validator: (_) => _amountValue <= 0 ? 'Enter an amount' : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _categoryPicker() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return ChipGroup(
       children: [
         for (final cat in ExpenseCategory.values)
-          ChoiceChip(
+          PickChip.category(
+            cat,
             selected: _category == cat,
-            onSelected: (_) => setState(() => _category = cat),
-            avatar: Icon(
-              cat.icon,
-              size: 17,
-              color: _category == cat
-                  ? cat.color
-                  : context.colors.onSurfaceVariant,
-            ),
-            label: Text(cat.label),
-            selectedColor: cat.color.withValues(alpha: 0.16),
-            side: BorderSide(
-              color: _category == cat
-                  ? cat.color.withValues(alpha: 0.6)
-                  : context.semantic.subtleBorder,
-            ),
-            showCheckmark: false,
+            onPicked: () => setState(() => _category = cat),
           ),
       ],
     );
@@ -406,32 +313,26 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
     final picked = DateTime(_date.year, _date.month, _date.day);
     final isToday = picked == today;
     final isYesterday = picked == today.subtract(const Duration(days: 1));
-    return Row(
+    return ChipGroup(
       children: [
-        ChoiceChip(
+        PickChip(
+          label: 'Today',
           selected: isToday,
-          onSelected: (_) => setState(() => _date = now),
-          label: const Text('Today'),
-          showCheckmark: false,
+          onPicked: () => setState(() => _date = now),
         ),
-        const SizedBox(width: 8),
-        ChoiceChip(
+        PickChip(
+          label: 'Yesterday',
           selected: isYesterday,
-          onSelected: (_) =>
+          onPicked: () =>
               setState(() => _date = now.subtract(const Duration(days: 1))),
-          label: const Text('Yesterday'),
-          showCheckmark: false,
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today_rounded, size: 16),
-            label: Text(
-              isToday || isYesterday ? 'Pick a date' : context.fullDate(_date),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+        PickChip(
+          label: isToday || isYesterday
+              ? 'Pick a date'
+              : context.fullDate(_date),
+          icon: Icons.calendar_today_outlined,
+          selected: !isToday && !isYesterday,
+          onPicked: _pickDate,
         ),
       ],
     );
@@ -461,71 +362,22 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(child: _label('ExpenseSplit with friends')),
-            if (_splits.isNotEmpty)
-              TextButton.icon(
-                onPressed: () => setState(() {
-                  _equalSplit = true;
-                  _recomputeEqualShares();
-                }),
-                icon: const Icon(Icons.balance_rounded, size: 16),
-                label: const Text('ExpenseSplit equally'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        const FieldLabel('Split with friends'),
+        ChipGroup(
           children: [
             for (final friend in state.friends)
-              FilterChip(
+              PersonChip.multiple(
+                friend: friend,
                 selected: _splits.containsKey(friend.id),
-                onSelected: (_) => _toggleFriend(friend),
-                label: Text(friend.name),
-                showCheckmark: true,
+                onPicked: () => _toggleFriend(friend),
               ),
-            ActionChip(
-              onPressed: _addFriendInline,
-              avatar: const Icon(Icons.person_add_alt_rounded, size: 16),
-              label: const Text('New friend'),
-            ),
+            AddChip(label: 'New friend', onPressed: _addFriendInline),
           ],
         ),
         if (selected.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          AppCard(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-            child: Column(
-              children: [
-                for (final id in selected)
-                  _splitRow(state.friendById(id), id, symbol),
-                const Divider(height: 18),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Your share',
-                          style: context.text.labelLarge,
-                        ),
-                      ),
-                      Text(
-                        formatMoney(_myShare, symbol: symbol),
-                        style: context.text.titleMedium?.copyWith(
-                          color: context.colors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 18),
+          _shares(state, selected, symbol),
+          const SizedBox(height: 10),
           Text(
             'Each share goes onto that friend\'s khata as money coming back '
             'to you.',
@@ -538,23 +390,83 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
     );
   }
 
-  Widget _splitRow(Friend? friend, String id, String symbol) {
+  /// One editable share per friend, and what that leaves for you, live.
+  Widget _shares(AppState state, List<String> selected, String symbol) {
+    final style = context.statement;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 2, 6, 0),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+        border: Border.all(color: style.strongLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Share per friend', style: context.text.titleSmall),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _equalSplit = true;
+                  _recomputeEqualShares();
+                }),
+                child: const Text('Split equally'),
+              ),
+            ],
+          ),
+          const Divider(),
+          const SizedBox(height: 8),
+          for (final id in selected) _splitRow(state.friendById(id), id),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 13, 8, 13),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _overBill ? 'Over the bill by' : 'Your share',
+                    style: context.text.titleSmall?.copyWith(
+                      color: _overBill ? context.colors.error : null,
+                    ),
+                  ),
+                ),
+                AmountColumn(
+                  amount: formatMoney(
+                    _overBill ? -_myShare : _myShare.clamp(0, double.infinity),
+                    symbol: symbol,
+                    decimals: _myShare.abs() % 1 > 0.004,
+                  ),
+                  color: _overBill ? context.colors.error : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _splitRow(Friend? friend, String id) {
     if (friend == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          FriendAvatar(friend: friend, size: 34),
-          const SizedBox(width: 10),
           Expanded(
             child: Text(
               friend.name,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.text.bodyMedium,
             ),
           ),
           SizedBox(
-            width: 112,
+            width: (MediaQuery.textScalerOf(
+              context,
+            ).scale(118)).clamp(118, MediaQuery.sizeOf(context).width * 0.42),
             child: TextField(
               controller: _splitFields[id],
               textAlign: TextAlign.end,
@@ -562,19 +474,18 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
                 decimal: true,
               ),
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
               ],
-              decoration: InputDecoration(
-                isDense: true,
-                prefixText: '$symbol ',
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
-              ),
+              style: context.text.labelMedium?.copyWith(fontSize: 15),
+              decoration: const InputDecoration(hintText: '0'),
+              // Grouped like every other amount when it is filled in, so the
+              // commas have to come back out when it is edited.
               onChanged: (v) {
                 _equalSplit = false;
-                setState(() => _splits[id] = double.tryParse(v) ?? 0);
+                setState(
+                  () => _splits[id] =
+                      double.tryParse(v.replaceAll(',', '').trim()) ?? 0,
+                );
               },
             ),
           ),
@@ -589,53 +500,65 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
   }
 
   Widget _footer(String symbol) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLowest,
-        border: Border(top: BorderSide(color: context.semantic.subtleBorder)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            if (_splits.isNotEmpty)
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Coming back to you',
-                      style: context.text.labelSmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      formatMoney(_splitTotal, symbol: symbol),
-                      style: context.text.titleMedium?.copyWith(
-                        color: context.semantic.positive,
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              const Spacer(),
-            const SizedBox(width: 12),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_rounded, size: 18),
-              label: Text(_isEdit ? 'Save changes' : 'Add expense'),
-            ),
-          ],
+    final save = FilledButton.icon(
+      onPressed: _saving ? null : _save,
+      icon: _saving
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.check_rounded, size: 18),
+      label: Text(_isEdit ? 'Save changes' : 'Add expense'),
+    );
+    if (_splits.isEmpty) {
+      return SheetFooter(
+        child: Align(
+          alignment: Alignment.centerRight,
+          heightFactor: 1,
+          child: save,
         ),
+      );
+    }
+    final caption = Text(
+      'Coming back to you',
+      style: context.text.bodySmall?.copyWith(
+        fontSize: 13,
+        color: context.colors.onSurfaceVariant,
+      ),
+    );
+    final total = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        formatMoney(_splitTotal, symbol: symbol),
+        style: ledgerAmountStyle(context, color: context.semantic.positive),
+      ),
+    );
+    return SheetFooter(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final words = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [caption, total],
+          );
+          // Too tight for the caption and the button side by side.
+          if (MediaQuery.textScalerOf(context).scale(310) > box.maxWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [words, const SizedBox(height: 10), save],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: words),
+              const SizedBox(width: 12),
+              save,
+            ],
+          );
+        },
       ),
     );
   }

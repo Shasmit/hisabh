@@ -15,6 +15,7 @@ import 'share_selection_sheet.dart';
 import 'trips_page.dart';
 import 'widgets/common.dart';
 import 'widgets/share_cards.dart';
+import 'widgets/sheets.dart';
 
 enum _LedgerFilter { all, owesMe, iOwe, settled }
 
@@ -45,90 +46,69 @@ class _LedgerPageState extends State<LedgerPage> {
         )
         .toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Friends'),
-        actions: [
-          IconButton(
-            tooltip: 'Trips',
-            onPressed: () => _openTrips(context),
-            icon: const Icon(Icons.luggage_rounded),
+    return StatementPage(
+      title: 'Friends',
+      barActions: [
+        IconButton(
+          tooltip: _sheetView ? 'Card view' : 'Sheet view',
+          onPressed: () => setState(() => _sheetView = !_sheetView),
+          icon: Icon(
+            _sheetView ? Icons.view_agenda_outlined : Icons.table_rows_outlined,
           ),
-          IconButton(
-            tooltip: _sheetView ? 'Card view' : 'Sheet view',
-            onPressed: () => setState(() => _sheetView = !_sheetView),
-            icon: Icon(
-              _sheetView ? Icons.view_agenda_rounded : Icons.table_rows_rounded,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Copy sheet',
-            onPressed: all.isEmpty ? null : () => _copySheet(context, all),
-            icon: const Icon(Icons.copy_all_rounded),
-          ),
-          IconButton(
-            tooltip: 'Export',
-            onPressed: all.isEmpty
-                ? null
-                : () => _export(context, state, all, visible),
-            icon: const Icon(Icons.ios_share_rounded),
-          ),
-        ],
-      ),
-      // Tabs live together in an IndexedStack, so every FAB needs its own
-      // hero tag — the default tag is shared and collides.
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'ledger-fab',
+        ),
+        IconButton(
+          tooltip: 'Copy sheet',
+          onPressed: all.isEmpty ? null : () => _copySheet(context, all),
+          icon: const Icon(Icons.copy_all_outlined),
+        ),
+        IconButton(
+          tooltip: 'Export',
+          onPressed: all.isEmpty
+              ? null
+              : () => _export(context, state, all, visible),
+          icon: const Icon(Icons.ios_share_rounded),
+        ),
+      ],
+      action: PageAction(
+        label: 'Record',
         onPressed: () => showLedgerEditor(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Record'),
-        elevation: 0,
       ),
-      body: all.isEmpty
-          ? EmptyState(
-              icon: Icons.groups_rounded,
-              title: 'No friends on the sheet yet',
-              message:
-                  'Add someone here, or split an expense with them — either way '
-                  'their balance shows up on this page.',
-              action: FilledButton.icon(
-                onPressed: () => showLedgerEditor(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Record a transaction'),
-              ),
+      header: all.isEmpty ? null : (context) => _summary(context, state),
+      children: [
+        _tripsEntry(context, state),
+        if (all.isEmpty)
+          const EmptyState(
+            title: 'No friends on the sheet yet',
+            message:
+                'Record a transaction with someone, or split an expense with '
+                'them — either way their balance shows up on this page.',
+          )
+        else ...[
+          _filters(context),
+          if (visible.isEmpty)
+            const EmptyState(
+              title: 'Nobody in this group right now',
+              message: 'Balances move here as money goes back and forth.',
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-              children: [
-                _summary(context, state),
-                const SizedBox(height: 12),
-                _tripsEntry(context, state),
-                const SizedBox(height: 18),
-                _filters(),
-                const SizedBox(height: 14),
-                if (visible.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 40),
-                    child: Center(
-                      child: Text(
-                        'Nobody in this group right now.',
-                        style: context.text.bodyMedium?.copyWith(
-                          color: context.colors.onSurfaceVariant,
-                        ),
-                      ),
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                pageGutter(context),
+                22,
+                pageGutter(context),
+                0,
+              ),
+              child: _sheetView
+                  ? _sheet(context, visible)
+                  : Column(
+                      children: [
+                        const LedgerHeading(left: 'Friend', right: 'Balance'),
+                        for (final b in visible) _friendRow(context, b),
+                      ],
                     ),
-                  )
-                else if (_sheetView)
-                  _sheet(context, visible)
-                else
-                  ...visible.map(
-                    (b) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _friendCard(context, b),
-                    ),
-                  ),
-              ],
             ),
+        ],
+      ],
     );
   }
 
@@ -144,7 +124,7 @@ class _LedgerPageState extends State<LedgerPage> {
     final String line;
     if (open.isEmpty) {
       line = state.trips.isEmpty
-          ? 'Plan one: who is in, advances, what it went on'
+          ? 'Plan one with a shared pool'
           : 'Nothing on right now';
     } else if (open.length == 1) {
       final t = open.single;
@@ -154,47 +134,20 @@ class _LedgerPageState extends State<LedgerPage> {
     } else {
       line = '${open.length} on the go';
     }
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      onTap: () => _openTrips(context),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: context.colors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.luggage_rounded,
-              size: 19,
-              color: context.colors.primary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Trips', style: context.text.titleSmall),
-                const SizedBox(height: 1),
-                Text(
-                  line,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: context.colors.onSurfaceVariant,
-          ),
-        ],
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: pageGutter(context)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.statement.strongLine)),
+      ),
+      child: LedgerRow(
+        title: 'Trips',
+        meta: line,
+        divider: false,
+        onTap: () => _openTrips(context),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: context.colors.onSurfaceVariant,
+        ),
       ),
     );
   }
@@ -203,202 +156,79 @@ class _LedgerPageState extends State<LedgerPage> {
     final receivable = state.totalReceivable;
     final payable = state.totalPayable;
     final net = receivable - payable;
-    final s = context.semantic;
-    return AppCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          Text(
-            'Net position',
-            style: context.text.labelLarge?.copyWith(
-              color: context.colors.onSurfaceVariant,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 10),
+        Text('Net position', style: context.statement.caption),
+        MoneyFigure(
+          '${net < 0 ? '−' : ''}${context.money(net.abs())}',
+          size: 60,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          net > 0
+              ? 'coming back to you across all friends'
+              : net < 0
+              ? 'for you to return across all friends'
+              : 'everything is square',
+          style: context.text.bodySmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
+        FigureColumns(
+          children: [
+            StatTile(
+              label: 'Coming back',
+              value: context.money(receivable),
+              color: context.semantic.positive,
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${net < 0 ? '−' : ''}${context.money(net.abs())}',
-            style: context.text.displaySmall
-                ?.copyWith(color: net >= 0 ? s.positive : s.negative)
-                .numeric,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            net > 0
-                ? 'coming back to you across all friends'
-                : net < 0
-                ? 'for you to return across all friends'
-                : 'everything is square',
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
+            StatTile(
+              label: 'To return',
+              value: context.money(payable),
+              color: context.semantic.negative,
             ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: _half(
-                  context,
-                  'Coming back',
-                  context.money(receivable),
-                  s.positive,
-                  Icons.south_west_rounded,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _half(
-                  context,
-                  'To return',
-                  context.money(payable),
-                  s.negative,
-                  Icons.north_east_rounded,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 
   /// Amounts in the table body, in the numeric face like every other figure.
-  Widget _moneyCell(BuildContext context, double value) => Text(
-    context.money(value),
-    style: DefaultTextStyle.of(context).style.numeric,
+  Widget _moneyCell(BuildContext context, double value) =>
+      Text(context.money(value), style: ledgerAmountStyle(context));
+
+  Widget _filters(BuildContext context) => UnderlineTabs<_LedgerFilter>(
+    padding: EdgeInsets.symmetric(horizontal: pageGutter(context)),
+    items: const [
+      (value: _LedgerFilter.all, label: 'Everyone'),
+      (value: _LedgerFilter.owesMe, label: 'Coming back'),
+      (value: _LedgerFilter.iOwe, label: 'To return'),
+      (value: _LedgerFilter.settled, label: 'Settled'),
+    ],
+    selected: _filter,
+    onSelected: (f) => setState(() => _filter = f),
   );
 
-  Widget _half(
-    BuildContext context,
-    String label,
-    String value,
-    Color color,
-    IconData icon,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: context.text.labelMedium?.copyWith(color: color),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: context.text.titleLarge?.numeric),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _filters() {
-    const labels = {
-      _LedgerFilter.all: 'Everyone',
-      _LedgerFilter.owesMe: 'Coming back',
-      _LedgerFilter.iOwe: 'To return',
-      _LedgerFilter.settled: 'Settled',
-    };
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final entry in labels.entries)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                selected: _filter == entry.key,
-                onSelected: (_) => setState(() => _filter = entry.key),
-                label: Text(entry.value),
-                showCheckmark: false,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _friendCard(BuildContext context, FriendBalance balance) {
-    final s = context.semantic;
-    final color = balance.isSettled
-        ? context.colors.onSurfaceVariant
-        : balance.owesMe
-        ? s.positive
-        : s.negative;
+  Widget _friendRow(BuildContext context, FriendBalance balance) {
     final lastEntry = balance.entries.isEmpty
         ? null
         : (List<LedgerEntry>.from(
             balance.entries,
           )..sort((a, b) => b.date.compareTo(a.date))).first;
 
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => FriendDetailPage(friendId: balance.friend.id),
-        ),
-      ),
-      child: Row(
-        children: [
-          FriendAvatar(friend: balance.friend, size: 46),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  balance.friend.name,
-                  style: context.text.titleSmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  lastEntry == null
-                      ? 'No transactions yet'
-                      : '${lastEntry.kind.label} · ${context.friendly(lastEntry.date)}',
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                balance.isSettled
-                    ? context.money(0)
-                    : context.money(balance.net.abs()),
-                style: context.text.titleMedium?.copyWith(color: color).numeric,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                balance.isSettled
-                    ? 'settled'
-                    : balance.owesMe
-                    ? 'coming back'
-                    : 'to return',
-                style: context.text.labelSmall?.copyWith(color: color),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return LedgerRow(
+      onTap: () => _openFriend(context, balance.friend.id),
+      leading: FriendAvatar(friend: balance.friend),
+      title: balance.friend.name,
+      meta: lastEntry == null
+          ? 'No transactions yet'
+          : '${lastEntry.kind.label} · ${context.friendly(lastEntry.date)}',
+      amount: context.money(balance.isSettled ? 0 : balance.net.abs()),
+      amountColor: balance.color(context),
+      amountNote: balance.word,
+      amountNoteColor: balance.color(context),
     );
   }
 
@@ -408,26 +238,27 @@ class _LedgerPageState extends State<LedgerPage> {
     // that comes out of it cannot drift apart.
     final rows = balances.map(LedgerSummaryRow.of).toList();
 
-    final s = context.semantic;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.statement.strongLine)),
+      ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
-          headingRowHeight: 42,
-          dataRowMinHeight: 46,
-          dataRowMaxHeight: 52,
-          columnSpacing: 22,
-          headingTextStyle: context.text.labelMedium?.copyWith(
-            color: context.colors.onSurfaceVariant,
+          headingRowHeight: 40,
+          dataRowMinHeight: 52,
+          dataRowMaxHeight: 64,
+          columnSpacing: 28,
+          border: TableBorder(
+            horizontalInside: BorderSide(color: context.semantic.subtleBorder),
           ),
           columns: const [
-            DataColumn(label: Text('Friend')),
-            DataColumn(label: Text('You covered'), numeric: true),
-            DataColumn(label: Text('Got back'), numeric: true),
-            DataColumn(label: Text('They covered'), numeric: true),
-            DataColumn(label: Text('Repaid'), numeric: true),
-            DataColumn(label: Text('Net'), numeric: true),
+            DataColumn(label: MonoLabel('Friend')),
+            DataColumn(label: MonoLabel('You covered'), numeric: true),
+            DataColumn(label: MonoLabel('Got back'), numeric: true),
+            DataColumn(label: MonoLabel('They covered'), numeric: true),
+            DataColumn(label: MonoLabel('Repaid'), numeric: true),
+            DataColumn(label: MonoLabel('Net'), numeric: true),
           ],
           rows: [
             for (final row in rows)
@@ -441,7 +272,7 @@ class _LedgerPageState extends State<LedgerPage> {
                     Row(
                       children: [
                         FriendAvatar(friend: row.balance.friend, size: 28),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Text(row.balance.friend.name),
                       ],
                     ),
@@ -467,18 +298,10 @@ class _LedgerPageState extends State<LedgerPage> {
                     Text(
                       '${row.balance.iOwe ? '−' : ''}'
                       '${context.money(row.balance.net.abs())}',
-                      style:
-                          const TextStyle(
-                            fontFamily: AppTheme.numericFontFamily,
-                            fontFamilyFallback: AppTheme.fontFamilyFallback,
-                          ).copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: row.balance.isSettled
-                                ? context.colors.onSurfaceVariant
-                                : row.balance.owesMe
-                                ? s.positive
-                                : s.negative,
-                          ),
+                      style: ledgerAmountStyle(
+                        context,
+                        color: row.balance.color(context),
+                      ).copyWith(fontWeight: FontWeight.w600),
                     ),
                     onTap: () => _openFriend(context, row.balance.friend.id),
                   ),
@@ -507,37 +330,29 @@ class _LedgerPageState extends State<LedgerPage> {
     List<FriendBalance> visible,
   ) async {
     final summary = LedgerSummary.from(state, balances: balances);
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.table_chart_rounded),
-              title: const Text('Excel spreadsheet'),
-              subtitle: const Text(
-                'A summary sheet plus every entry behind it',
-              ),
-              onTap: () => Navigator.pop(c, 'excel'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.image_rounded),
-              title: const Text('Image of the whole list'),
-              subtitle: const Text('One picture, everyone on it'),
-              onTap: () => Navigator.pop(c, 'image'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.checklist_rounded),
-              title: const Text('Image of chosen friends'),
-              subtitle: const Text(
-                'Pick who goes on it — nobody else\'s balance travels',
-              ),
-              onTap: () => Navigator.pop(c, 'some'),
-            ),
-          ],
+    final choice = await showOptionsSheet<String>(
+      context,
+      title: 'Export',
+      options: const [
+        SheetOption(
+          value: 'excel',
+          icon: Icons.table_chart_outlined,
+          title: 'Excel spreadsheet',
+          subtitle: 'A summary sheet plus every entry behind it',
         ),
-      ),
+        SheetOption(
+          value: 'image',
+          icon: Icons.image_outlined,
+          title: 'Image of the whole list',
+          subtitle: 'One picture, everyone on it',
+        ),
+        SheetOption(
+          value: 'some',
+          icon: Icons.checklist_rounded,
+          title: 'Image of chosen friends',
+          subtitle: 'Pick who goes on it — nobody else\'s balance travels',
+        ),
+      ],
     );
     if (choice == null || !context.mounted) return;
 

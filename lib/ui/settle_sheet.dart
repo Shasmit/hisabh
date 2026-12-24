@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/app_state.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'widgets/chips.dart';
+import 'widgets/sheets.dart';
+import 'widgets/statement.dart';
 
 /// Asks how much of a balance was actually paid.
 ///
@@ -80,104 +82,69 @@ class _SettleSheetState extends State<_SettleSheet> {
   Widget build(BuildContext context) {
     final b = widget.balance;
     final symbol = AppScope.of(context).settings.currencySymbol;
-    final insets = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: insets),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Settle up with ${b.friend.name}',
-                        style: context.text.headlineSmall,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Cancel',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  b.owesMe
-                      ? '${b.friend.name} has ${context.money(_outstanding)} of yours'
-                      : 'You have ${context.money(_outstanding)} of '
-                            '${b.friend.name}\'s',
-                  style: context.text.bodyMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  b.owesMe
-                      ? 'How much did they send back?'
-                      : 'How much did you send back?',
-                  style: context.text.labelLarge?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _amountField(symbol),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    ChoiceChip(
-                      selected: (_entered - _outstanding / 2).abs() < 0.01,
-                      onSelected: (_) => _set(
-                        double.parse((_outstanding / 2).toStringAsFixed(2)),
-                      ),
-                      label: const Text('Half'),
-                      showCheckmark: false,
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      selected: _closesIt,
-                      onSelected: (_) => _set(_outstanding),
-                      label: const Text('Everything'),
-                      showCheckmark: false,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _outcome(b),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      if (!_formKey.currentState!.validate()) return;
-                      Navigator.pop(context, _entered);
-                    },
-                    icon: Icon(_actionIcon, size: 18),
-                    label: Text(
-                      _closesIt
-                          ? 'Settle up'
-                          : _flips
-                          ? 'Record overpayment'
-                          : 'Record part payment',
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return FormSheet(
+      formKey: _formKey,
+      title: 'Settle up with ${b.friend.name}',
+      description: b.owesMe
+          ? '${b.friend.name} has ${context.money(_outstanding)} of yours'
+          : 'You have ${context.money(_outstanding)} of ${b.friend.name}\'s',
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.pop(context, _entered);
+          },
+          icon: Icon(_actionIcon, size: 18),
+          label: Text(
+            _closesIt
+                ? 'Settle up'
+                : _flips
+                ? 'Record overpayment'
+                : 'Record part payment',
           ),
         ),
       ),
+      children: [
+        FieldLabel(
+          b.owesMe
+              ? 'How much did they send back?'
+              : 'How much did you send back?',
+        ),
+        const SizedBox(height: 4),
+        AmountField(
+          controller: _amount,
+          symbol: symbol,
+          autofocus: true,
+          // No upper bound: paying past the balance is a real thing that
+          // happens, and the note below spells out which way the khata ends
+          // up pointing.
+          validator: (_) => _entered <= 0 ? 'Enter an amount' : null,
+        ),
+        const SizedBox(height: 14),
+        ChipGroup(
+          children: [
+            PickChip(
+              label: 'Half',
+              selected: (_entered - _outstanding / 2).abs() < 0.01,
+              onPicked: () =>
+                  _set(double.parse((_outstanding / 2).toStringAsFixed(2))),
+            ),
+            PickChip(
+              label: 'Everything',
+              selected: _closesIt,
+              onPicked: () => _set(_outstanding),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _outcome(b),
+      ],
     );
   }
 
-  /// The button says what you are about to do; the card says what it leaves
+  /// The button says what you are about to do; the note says what it leaves
   /// behind. Only the flip case wants the same icon in both places.
   IconData get _actionIcon => _closesIt
       ? Icons.done_all_rounded
@@ -196,14 +163,9 @@ class _SettleSheetState extends State<_SettleSheet> {
   /// you tap, not after.
   Widget _outcome(FriendBalance b) {
     final flipped = -_left;
-    final (Color tint, Color ink, String message) = switch (_closesIt) {
-      true => (
-        context.semantic.positiveSurface,
-        context.semantic.positive,
-        'This closes the balance.',
-      ),
+    final (Color ink, String message) = switch (_closesIt) {
+      true => (context.semantic.positive, 'This closes the balance.'),
       false when _flips => (
-        context.semantic.warningSurface,
         context.semantic.warning,
         b.owesMe
             ? 'That is ${context.money(flipped)} more than they had of '
@@ -214,78 +176,11 @@ class _SettleSheetState extends State<_SettleSheet> {
                   'to you.',
       ),
       false => (
-        context.colors.primary.withValues(alpha: 0.07),
-        context.colors.primary,
+        context.colors.onSurface,
         '${context.money(_left)} stays open after this.',
       ),
     };
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(_outcomeIcon, size: 18, color: ink),
-          const SizedBox(width: 10),
-          Expanded(child: Text(message, style: context.text.bodySmall)),
-        ],
-      ),
-    );
-  }
-
-  Widget _amountField(String symbol) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: context.colors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: context.colors.primary.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Row(
-        children: [
-          Text(
-            symbol,
-            style: context.text.headlineSmall?.copyWith(
-              color: context.colors.primary,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextFormField(
-              controller: _amount,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-              ],
-              style: context.text.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-              decoration: const InputDecoration(
-                hintText: '0',
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                isDense: true,
-              ),
-              // No upper bound: paying past the balance is a real thing that
-              // happens, and the outcome card below spells out which way the
-              // khata ends up pointing.
-              validator: (_) => _entered <= 0 ? 'Enter an amount' : null,
-            ),
-          ),
-        ],
-      ),
-    );
+    return NoteLine(message, icon: _outcomeIcon, color: ink);
   }
 }
